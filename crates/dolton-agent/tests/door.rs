@@ -237,7 +237,7 @@ fn the_agents_of_a_team_use_the_tools_of_its_hosted_app_with_no_app_open() {
     let e = web_call(&h, &tab, "sales", &json!({"call": "read_page", "why": "x"}))
         .unwrap_err()
         .to_string();
-    assert!(e.contains("not open"), "{e}");
+    assert!(e.contains("reads no web page by itself"), "{e}");
     // each call is kept with the names of its inputs and never a value, and a refusal with
     // its first words: the lessons of the calls come from these
     let did = h.connector.did(0);
@@ -258,7 +258,14 @@ fn the_agents_of_a_team_use_the_tools_of_its_hosted_app_with_no_app_open() {
     let whole = h.connector.record_of("sales", 10);
     assert_eq!(whole.len(), 2);
     assert_eq!(whole[1]["tool"], "add_deal_note");
-    assert!(did[1]["error"].as_str().unwrap().contains("not open"));
+    assert!(
+        did[1]["error"]
+            .as_str()
+            .unwrap()
+            .contains("reads no web page"),
+        "{}",
+        did[1]
+    );
     // a tool whose last calls all failed: the team's agents are told so with the tools
     assert!(h.connector.lessons("t1").is_empty());
     for _ in 0..2 {

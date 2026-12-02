@@ -3831,7 +3831,6 @@ pub fn router(h: Http) -> Router {
                 .get(crate::mcp_http::get),
         )
         // the move of a workspace from a computer to a hosted workspace
-        .merge(crate::moving::routes())
         .fallback(no_page)
         .with_state(h)
 }
@@ -4166,7 +4165,7 @@ mod tests {
         assert_eq!(tools["server"][0]["name"], "read_page");
         let read = json!({"call": "read_page", "arguments": {}, "why": "the replies of today"});
         let e = web_call(&h, &tab, "sales", &read).unwrap_err().to_string();
-        assert!(e.contains("not open"), "{e}");
+        assert!(e.contains("reads no web page by itself"), "{e}");
         let e = web_call(&h, &tab, "sales", &json!({"call": "click", "why": "x"}))
             .unwrap_err()
             .to_string();

@@ -1,0 +1,60 @@
+# The images of a team on a server: ghcr.io/dolton-hq/dolton-gateway and
+# ghcr.io/dolton-hq/dolton-workspace, for Intel and ARM servers. A tag v<version> makes
+# them with that version and as `latest`; scripts/self-host.sh takes them, so a team
+# does not build them itself. By hand: the name of a tag that exists.
+name: images
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to make the images of (it must exist)
+        required: true
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [gateway, workspace]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.image == 'gateway' && 'Dockerfile.gateway' || 'Dockerfile' }}
+          platforms: linux/${{ matrix.arch }}
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/dolton-${{ matrix.image }}:${{ inputs.tag || github.ref_name }}-${{ matrix.arch }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+  together:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [gateway, workspace]
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: one name for both kinds of server
+        env:
+          NAME: ghcr.io/${{ github.repository_owner }}/dolton-${{ matrix.image }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: docker buildx imagetools create -t "$NAME:$TAG" -t "$NAME:latest" "$NAME:$TAG-amd64" "$NAME:$TAG-arm64"

@@ -63,7 +63,7 @@ public port of a hosted team answers the passes of the gateway only (`src/pass.r
 | `POST /api/connectors/{id}/signin`, `POST /api/connectors/callback`, `POST /api/connectors/{id}/signout` | The sign-in of a person to a connected product, for that person's agents only, and its end |
 | `POST /api/connectors/{id}/feed`, `GET /api/changes` | What changes in a connected product, when a person turned that on |
 | `GET /api/connectors/activity` | What the agents did in the applications |
-| `GET /api/connector/next`, `POST /api/connector/done` | The read of a page for an agent, which the person's open app runs |
+| `GET /api/connector/next`, `POST /api/connector/done` | The read of a web page for an agent, by a client of the person that reads pages (this project has none: the call is refused) |
 | `GET /api/context` | The brief and the notes that the agents read |
 | `GET /api/repos`, `POST /api/repos`, `POST /api/projects/remove` | The repositories and the projects of the team |
 | `GET /api/own-model`, `POST /api/own-model`, `POST /api/own-model/verdict` | The team's own model |

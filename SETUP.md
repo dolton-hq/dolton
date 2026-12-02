@@ -85,8 +85,9 @@ in four containers on it, with HTTPS that it sets up by itself.
    sh scripts/self-host.sh up --owner <id of your person> --owner-name "<their name>" --name "<team name>" --domain <the name>
    ```
 
-   The id is short, with letters, digits and dashes (`ana`). The first start builds the
-   images: some minutes. Ports 80 and 443 of the server must be open to the internet for
+   The id is short, with letters, digits and dashes (`ana`). The start takes the images
+   of the latest release, or builds them from the code when there are none (some
+   minutes). Ports 80 and 443 of the server must be open to the internet for
    HTTPS: when the server has a firewall, say so to your person and open them with their
    yes (for example `ufw allow 80,443/tcp`).
 

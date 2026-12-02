@@ -8,11 +8,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      - name: the code is formatted
+        run: cargo fmt --all --check
       - name: the tests of the workspace service and the core
         run: cargo test --locked -p dolton-agent -p dolton-core
       - name: the tests of the gateway, with SurrealDB
@@ -22,6 +24,6 @@ jobs:
   self-host:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: the whole start of a team in Docker
+      - uses: actions/checkout@v7
+      - name: the whole start of a team in Docker, with images built from this code
         run: sh scripts/self-host-check.sh

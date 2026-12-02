@@ -383,7 +383,7 @@ async fn two_agents_of_a_team_read_each_others_cards_and_talk() {
         assert!(!refused && words.contains("- read_page (only reads)"), "{words}");
         let read = json!({"tab": "Customers", "tool": "read_page", "why": "I look at the deals."});
         let (words, refused) = late.call("app", read.clone());
-        assert!(refused && words.contains("the Dolton app is not open on the person's computer"), "{words}");
+        assert!(refused && words.contains("Dolton reads no web page by itself"), "{words}");
         // the person's app is open: it takes the call, reads the page with its frames, and
         // the agent gets the text, marked as data
         let app = {

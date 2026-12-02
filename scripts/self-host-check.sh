@@ -12,6 +12,8 @@ work=$(mktemp -d)
 port=${DOLTON_CHECK_PORT:-8097}
 url=http://127.0.0.1:$port
 export COMPOSE_PROJECT_NAME=dolton-selfhost-check
+# this code, not the images of the last release
+export DOLTON_BUILD=1
 export DOLTON_SELFHOST_DIR="$work/settings"
 host() { sh "$here/scripts/self-host.sh" "$@"; }
 fail() { echo "self-host-check: $*" >&2; exit 1; }

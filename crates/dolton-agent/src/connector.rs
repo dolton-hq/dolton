@@ -280,7 +280,7 @@ impl Relay {
         let (lock, cv) = &*self.0;
         let mut st = lock.lock().unwrap();
         if !st.seen.is_some_and(|t| t.elapsed() < APP_OPEN) {
-            bail!("Nothing ran: the Dolton app is not open on the person's computer, or it shows another workspace. Dolton reads a page in that app, so an agent reads it only while the app is open on this workspace. Ask the person to open Dolton here, then try again.");
+            bail!("Nothing ran: Dolton reads no web page by itself. Read the page with a browser tool of your own program, or ask your person to connect the MCP server of this tool, if it has one.");
         }
         st.next += 1;
         let id = st.next;
@@ -723,7 +723,7 @@ mod tests {
                 json!({"look": true}),
             )
             .unwrap_err();
-        assert!(e.to_string().contains("not open"));
+        assert!(e.to_string().contains("reads no web page by itself"));
         assert!(r.next(Duration::from_millis(1)).is_none());
         let app = r.clone();
         let t = std::thread::spawn(move || {

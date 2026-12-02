@@ -80,7 +80,12 @@ case "$cmd" in
       set_var DOLTON_DOMAIN "$domain"
       set_var DOLTON_URL "$url"
     fi
-    compose build
+    # the images of the release; built from this code when DOLTON_BUILD=1, or when the
+    # registry has none
+    if [ "${DOLTON_BUILD:-}" = 1 ] || ! compose pull frame-db gateway team >/dev/null 2>&1; then
+      echo "building the images from the code (some minutes the first time)"
+      compose build
+    fi
     if [ "$(get_var DOLTON_GATEWAY_KEY)" = pending ]; then
       keys=$(compose run --rm --no-deps -T --entrypoint sh team -c 'dolton-agent pass keygen --out /tmp/k >/dev/null && cat /tmp/k/door.pk8 && echo && cat /tmp/k/door.pub')
       set_var DOLTON_GATEWAY_KEY "$(echo "$keys" | sed -n 1p)"

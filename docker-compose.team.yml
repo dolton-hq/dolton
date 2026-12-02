@@ -22,7 +22,7 @@ services:
 
   # the admin step, once at each start: the tables and the gateway's user, as root
   frame-schema:
-    image: dolton-selfhost-gateway
+    image: ${DOLTON_GATEWAY_IMAGE:-ghcr.io/dolton-hq/dolton-gateway:latest}
     build:
       context: .
       dockerfile: Dockerfile.gateway
@@ -36,7 +36,7 @@ services:
     restart: on-failure
 
   gateway:
-    image: dolton-selfhost-gateway
+    image: ${DOLTON_GATEWAY_IMAGE:-ghcr.io/dolton-hq/dolton-gateway:latest}
     build:
       context: .
       dockerfile: Dockerfile.gateway
@@ -56,7 +56,7 @@ services:
 
   # the team's service: it answers the passes of the gateway only, and has no port on the server
   team:
-    image: dolton-selfhost-team
+    image: ${DOLTON_WORKSPACE_IMAGE:-ghcr.io/dolton-hq/dolton-workspace:latest}
     build:
       context: .
       dockerfile: Dockerfile

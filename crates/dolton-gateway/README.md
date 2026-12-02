@@ -1,6 +1,6 @@
 # dolton-gateway
 
-The one door of hosted Dolton. Each team has its own machine
+The one door of Dolton for a team on a server. Each team has its own machine
 (`dolton-agent team`), which lets in only requests that carry a pass signed
 with the gateway's key (`X-Dalton-Pass`, checked by `dolton_core::pass::Gate`).
 The gateway:

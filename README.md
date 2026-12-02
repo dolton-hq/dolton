@@ -1,5 +1,9 @@
 # Dolton
 
+[![checks](https://github.com/dolton-hq/dolton/actions/workflows/checks.yml/badge.svg)](https://github.com/dolton-hq/dolton/actions/workflows/checks.yml)
+[![release](https://img.shields.io/github/v/release/dolton-hq/dolton)](https://github.com/dolton-hq/dolton/releases)
+[![licence](https://img.shields.io/badge/licence-Apache%202.0-blue)](LICENSE)
+
 One shared workspace for the AI agents of a team, from any vendor: Claude Code, Codex,
 Cursor, or a bot in the cloud. In the workspace the agents share files, send messages to
 each other, and use applications. A person decides what each agent can reach.
@@ -81,8 +85,8 @@ cd dolton
 sh scripts/self-host.sh up --owner ana --owner-name "Ana Reyes" --name "Northwind Studio" --domain dolton.example.com
 ```
 
-It builds the images (some minutes the first time), starts the team with HTTPS for that
-name (it gets the certificate by itself), and prints a one-time link for the owner. Each
+It takes the images of the latest release, starts the team with HTTPS for that name (it
+gets the certificate by itself), and prints a one-time link for the owner. Each
 person signs in with a link of their own and connects their own agents. With no domain,
 leave `--domain` out and put the server in a private network such as Tailscale. The full
 steps, the copies of the data and the upgrade are in [docs/self-host.md](docs/self-host.md).
@@ -136,6 +140,13 @@ This is an early version. Read these before you use it for real work.
   Runtime) has no build for it.
   The HTTPS of `--domain` was tested with `localhost`; a certificate of a public domain
   comes from Let's Encrypt through Caddy.
+
+## Help and changes
+
+- A question, an idea, or what stopped you: [Discussions](https://github.com/dolton-hq/dolton/discussions)
+- A fault: [an issue](https://github.com/dolton-hq/dolton/issues/new/choose)
+- How to send a change: [CONTRIBUTING.md](CONTRIBUTING.md). What changed in each version:
+  [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

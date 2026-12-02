@@ -349,7 +349,6 @@ where
                 url: url.trim().trim_end_matches('/').to_string(),
                 work,
             });
-            crate::moving::at_start(&workspace);
             eprintln!("team {team}: {}", workspace.display());
             serve(Serve {
                 workspace,

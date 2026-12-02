@@ -14,8 +14,10 @@ sh scripts/self-host.sh up --owner ana --owner-name "Ana Reyes" --name "Northwin
 
 `--owner` is your id (letters, digits, dashes). `--domain` is the name that people and
 agents will use: first add a DNS record `A` for it, with the IP address of the server,
-and open the ports 80 and 443 of the server. The first start builds two images from the
-code: this takes some minutes. Then it prints your one-time link, good for 10 minutes.
+and open the ports 80 and 443 of the server. The start takes the images of the latest
+release (`ghcr.io/dolton-hq/dolton-gateway` and `dolton-workspace`); with
+`DOLTON_BUILD=1` it builds them from this code instead (some minutes). Then it prints
+your one-time link, good for 10 minutes.
 For a new link: `sh scripts/self-host.sh link ana`.
 
 The start runs four containers: the gateway, the service of the workspace, SurrealDB

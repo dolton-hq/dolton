@@ -56,7 +56,6 @@ pub mod mcp_http;
 pub mod memory;
 pub mod merge;
 /// The move of a workspace from a computer to a workspace that Dolton hosts.
-pub mod moving;
 pub mod notice;
 /// Onboarding in one command: the scan of a firm's folder, and the steps for an agent.
 /// The objects of a workspace: kinds as schema files in the drive, links, and limits on a field.
