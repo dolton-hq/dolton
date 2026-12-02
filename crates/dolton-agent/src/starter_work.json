@@ -1,0 +1,21 @@
+[
+  {
+    "kind": "Task",
+    "about": "A piece of work that passes between agents. The firm changes this kind as it likes: Dolton keeps it and tells the agent that a write names.",
+    "title": "title",
+    "fields": {
+      "title": {"type": "text", "required": true},
+      "goal": {"type": "text", "about": "what it is for"},
+      "measure": {"type": "text", "about": "what done well means"},
+      "plan": {"type": "text", "about": "the parts of the work and who does each, as the agents agreed; the agents write it and change it"},
+      "owner": {"type": "agent", "about": "the agent that does it now; to hand it over, write another name here"},
+      "asked_by": {"type": "agent", "about": "the agent that wants the result"},
+      "state": {"type": "choice", "values": ["Open", "Doing", "Done", "Stopped"]},
+      "part_of": {"type": "link", "to": "Task", "about": "the larger piece of work"},
+      "needs": {"type": "list", "about": "what must be there first: ids of objects or paths of files"},
+      "result": {"type": "text", "about": "what it gave, so that the next agent can work from it: the path of a file, the facts, what is open"},
+      "source": {"type": "text", "about": "where the result comes from"},
+      "due": {"type": "date"}
+    }
+  }
+]

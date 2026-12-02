@@ -1,0 +1,24 @@
+# The image of the gateway (dolton-gateway): one binary, no secrets inside.
+# The settings come from the environment (docker-compose.team.yml).
+#
+#   docker build -f Dockerfile.gateway -t dolton-gateway .
+
+FROM rust:1-slim-trixie AS build
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    cargo build --release -p dolton-gateway \
+ && cp target/release/dolton-gateway /dolton-gateway
+
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 1000 dolton
+COPY --from=build /dolton-gateway /usr/local/bin/dolton-gateway
+USER dolton
+ENV DOLTON_GATEWAY_LISTEN=0.0.0.0:8090 \
+    RUST_LOG=info
+EXPOSE 8090
+CMD ["dolton-gateway", "serve"]

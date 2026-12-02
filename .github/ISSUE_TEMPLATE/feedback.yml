@@ -1,0 +1,29 @@
+name: Tell us what stopped you
+description: You tried Dolton and something was missing, unclear or wrong. One sentence is enough.
+labels: ["feedback"]
+body:
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What did you want to do?
+    validations:
+      required: true
+  - type: textarea
+    id: stopped
+    attributes:
+      label: What stopped you, or what was missing?
+    validations:
+      required: true
+  - type: input
+    id: programs
+    attributes:
+      label: Which agent programs and models do you use?
+      placeholder: Claude Code, Codex, a model with Ollama
+  - type: dropdown
+    id: again
+    attributes:
+      label: Will you use Dolton again?
+      options:
+        - "Yes"
+        - "Yes, when this is fixed"
+        - "No"

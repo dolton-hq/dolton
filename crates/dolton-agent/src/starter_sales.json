@@ -1,0 +1,235 @@
+[
+ {
+  "kind": "Firm",
+  "about": "A firm that may become a customer.",
+  "title": "name",
+  "fields": {
+   "name": {
+    "type": "text",
+    "required": true,
+    "unique": "name",
+    "max": 120
+   },
+   "domain": {
+    "type": "text",
+    "format": "domain",
+    "unique": "address",
+    "about": "the firm's own web domain"
+   },
+   "what_it_does": {
+    "type": "text"
+   },
+   "country": {
+    "type": "text",
+    "min": 2,
+    "max": 2,
+    "about": "two letters, as DE or UK; the city goes into city"
+   },
+   "city": {
+    "type": "text"
+   },
+   "segment": {
+    "type": "text"
+   },
+   "size": {
+    "type": "text",
+    "about": "the number of people, as 85 or about 85"
+   },
+   "stage": {
+    "type": "choice",
+    "values": [
+     "Found",
+     "Pursuing",
+     "In talks",
+     "Pilot"
+    ],
+    "write": [
+     "person"
+    ],
+    "about": "only a person moves the stage"
+   },
+   "next_step": {
+    "type": "text"
+   },
+   "next_step_date": {
+    "type": "date"
+   },
+   "agents_it_runs": {
+    "type": "text",
+    "about": "one of own, planned, sells them; then one sentence on what the agents do"
+   },
+   "why": {
+    "type": "text",
+    "about": "why this firm"
+   },
+   "avoid": {
+    "type": "text"
+   },
+   "sources": {
+    "type": "list",
+    "about": "one line for each fact, as: size: the careers page, 24 Nov. Add inferred or not confirmed when it is so"
+   },
+   "phone": {
+    "type": "text",
+    "about": "the phone of an office"
+   }
+  }
+ },
+ {
+  "kind": "Person",
+  "about": "A person of a firm.",
+  "title": "name",
+  "fields": {
+   "name": {
+    "type": "text",
+    "required": true
+   },
+   "title": {
+    "type": "text"
+   },
+   "firm": {
+    "type": "link",
+    "to": "Firm"
+   },
+   "reach": {
+    "type": "text",
+    "about": "the public way to reach the person, when it is no mail address: a profile, a phone"
+   },
+   "email": {
+    "type": "text",
+    "format": "email",
+    "unique": "address"
+   },
+   "warm_path": {
+    "type": "text",
+    "write": [
+     "person"
+    ],
+    "about": "only a person fills it"
+   },
+   "notes": {
+    "type": "text",
+    "about": "what is not confirmed or inferred about the person, and what a writer must know"
+   },
+   "sources": {
+    "type": "list",
+    "about": "one line for each fact, as: title: the careers page, 24 Nov"
+   }
+  }
+ },
+ {
+  "kind": "Campaign",
+  "about": "Messages with one aim.",
+  "title": "name",
+  "fields": {
+   "name": {
+    "type": "text",
+    "required": true
+   },
+   "aim": {
+    "type": "text"
+   }
+  }
+ },
+ {
+  "kind": "Message",
+  "about": "One message to or from a person of a firm.",
+  "title": "subject",
+  "fields": {
+   "firm": {
+    "type": "link",
+    "to": "Firm",
+    "required": true
+   },
+   "person": {
+    "type": "link",
+    "to": "Person"
+   },
+   "campaign": {
+    "type": "link",
+    "to": "Campaign"
+   },
+   "channel": {
+    "type": "text"
+   },
+   "direction": {
+    "type": "choice",
+    "values": [
+     "out",
+     "in"
+    ]
+   },
+   "subject": {
+    "type": "text"
+   },
+   "body": {
+    "type": "text"
+   },
+   "state": {
+    "type": "choice",
+    "values": [
+     "Draft",
+     "Ready",
+     "Approved",
+     "Sent",
+     "Received"
+    ],
+    "only": {
+     "Approved": [
+      "person"
+     ],
+     "Sent": [
+      "person"
+     ]
+    },
+    "about": "only a person approves and marks as sent"
+   },
+   "comments": {
+    "type": "list",
+    "about": "notes on the message for the one who approves it: the source of each claim, what is weak"
+   },
+   "source_id": {
+    "type": "text",
+    "unique": "exact",
+    "about": "for a message that came in from a system (a mailbox): its id there, so that one message is one object. Empty for a message that an agent writes"
+   }
+  }
+ },
+ {
+  "kind": "Talk",
+  "about": "A talk with a firm.",
+  "title": "subject",
+  "fields": {
+   "firm": {
+    "type": "link",
+    "to": "Firm",
+    "required": true
+   },
+   "person": {
+    "type": "link",
+    "to": "Person"
+   },
+   "subject": {
+    "type": "text"
+   },
+   "date": {
+    "type": "date"
+   },
+   "page_before": {
+    "type": "text",
+    "about": "the page before the talk"
+   },
+   "notes": {
+    "type": "text",
+    "about": "in their own words"
+   },
+   "answers": {
+    "type": "text",
+    "about": "the answers to the five questions"
+   },
+   "next_step": {
+    "type": "text"
+   }
+  }
+ }
+]

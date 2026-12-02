@@ -1,0 +1,99 @@
+# A team of several people on a server of its own: the frame (who is in the team), the
+# gateway (the sign-in of each person and each agent) and the team's service, in three
+# containers. `sh scripts/self-host.sh up` makes the keys and the secrets, writes them to
+# selfhost.local/env (mode 600, not in git) and starts this file with them.
+#
+# People and agents reach the team at DOLTON_URL (the gateway). Only the gateway has a
+# port on the server: 127.0.0.1 by default. Put your own HTTPS in front of it (a reverse
+# proxy, or a tunnel such as Tailscale or Pangolin) before people outside the server use it.
+name: dolton-selfhost
+
+services:
+  frame-db:
+    image: surrealdb/surrealdb:v3.3.5
+    command: ["start", "--username", "root", "--bind", "0.0.0.0:8000", "--log", "info", "surrealkv:///data/frame.db"]
+    user: root                      # the volume is owned by root
+    environment:
+      SURREAL_PASS: ${DOLTON_DB_ROOT_PASS:?run scripts/self-host.sh up}
+    volumes:
+      - frame_data:/data
+    networks: [private]
+    restart: unless-stopped
+
+  # the admin step, once at each start: the tables and the gateway's user, as root
+  frame-schema:
+    image: dolton-selfhost-gateway
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    command: ["dolton-gateway", "schema", "apply"]
+    environment:
+      DOLTON_DB_URL: http://frame-db:8000
+      DOLTON_DB_ROOT_PASS: ${DOLTON_DB_ROOT_PASS:?run scripts/self-host.sh up}
+      DOLTON_DB_PASS: ${DOLTON_DB_PASS:?run scripts/self-host.sh up}
+    networks: [private]
+    depends_on: [frame-db]
+    restart: on-failure
+
+  gateway:
+    image: dolton-selfhost-gateway
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    environment:
+      DOLTON_DB_URL: http://frame-db:8000
+      DOLTON_DB_PASS: ${DOLTON_DB_PASS:?run scripts/self-host.sh up}
+      DOLTON_GATEWAY_KEY: ${DOLTON_GATEWAY_KEY:?run scripts/self-host.sh up}
+      DOLTON_GATEWAY_URL: ${DOLTON_URL:-http://127.0.0.1:8090}
+      RUST_LOG: info
+    ports:
+      - "${DOLTON_BIND:-127.0.0.1}:${DOLTON_PORT:-8090}:8090"
+    networks: [private]
+    depends_on:
+      frame-schema:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # the team's service: it answers the passes of the gateway only, and has no port on the server
+  team:
+    image: dolton-selfhost-team
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DOLTON_TEAM: ${DOLTON_TEAM:-team}
+      DOLTON_TEAM_NAME: ${DOLTON_TEAM_NAME:-Team}
+      DOLTON_OWNER: ${DOLTON_OWNER:?run scripts/self-host.sh up}
+      DOLTON_PUBLIC_URL: ${DOLTON_URL:-http://127.0.0.1:8090}
+      DALTON_PASS_KEY: ${DOLTON_PASS_KEY:?run scripts/self-host.sh up}
+      DOLTON_GATEWAY_URL: http://gateway:8090
+      DOLTON_WORK_SECRET: ${DOLTON_WORK_SECRET:?run scripts/self-host.sh up}
+    volumes:
+      - team_data:/data
+    networks: [private]
+    restart: unless-stopped
+
+  # HTTPS for a domain of your own (self-host.sh up --domain <name>): Caddy gets the
+  # certificate by itself and passes each request to the gateway. Off without --domain.
+  https:
+    image: caddy:2
+    profiles: [https]
+    command: ["caddy", "reverse-proxy", "--from", "${DOLTON_DOMAIN:-localhost}", "--to", "gateway:8090"]
+    ports:
+      - "${DOLTON_HTTPS_BIND:-0.0.0.0}:${DOLTON_HTTP_PORT:-80}:80"
+      - "${DOLTON_HTTPS_BIND:-0.0.0.0}:${DOLTON_HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [private]
+    depends_on: [gateway]
+    restart: unless-stopped
+
+networks:
+  private: {}
+
+volumes:
+  frame_data: {}
+  team_data: {}
+  caddy_data: {}
+  caddy_config: {}

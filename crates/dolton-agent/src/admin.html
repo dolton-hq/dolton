@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dolton</title>
+<style>
+  /* The look: grey
+     first; the orange is in the mark only; a state is a dot and a word. */
+  :root {
+    --page: #ffffff; --rail: #f7f7f8; --hover: #e9e9ec; --raised: #f7f7f8;
+    --ink: #1f2328; --soft: #6b7280; --faint: #9ca3af; --line: #e5e7eb; --line2: #d1d5db;
+    --inverse: #1f2328; --inverse-ink: #ffffff; --link: #2563eb; --ok: #1a7f37; --bad: #b42318; --mark-shadow: #1f2328;
+    --tint-0: #0369a1; --tint-1: #7c3aed; --tint-2: #0f766e; --tint-3: #be185d; --tint-4: #4338ca; --tint-5: #4d7c0f;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0f1011; --rail: #08090a; --hover: rgba(255, 255, 255, 0.065); --raised: rgba(255, 255, 255, 0.04);
+      --ink: #d6dbe3; --soft: #8a8f98; --faint: #62666d; --line: rgba(255, 255, 255, 0.075); --line2: rgba(255, 255, 255, 0.14);
+      --inverse: #d6dbe3; --inverse-ink: #0f1011; --link: #7d9cf0; --ok: #6fd88a; --bad: #ff8f87; --mark-shadow: #000;
+      --tint-0: #7dd3fc; --tint-1: #c4b5fd; --tint-2: #5eead4; --tint-3: #f9a8d4; --tint-4: #a5b4fc; --tint-5: #bef264;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light dark; }
+  body { margin: 0; font: 14px/1.55 var(--sans); color: var(--ink); background: var(--page); display: flex; min-height: 100vh; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: var(--mono); font-size: 13px; }
+
+  /* the side bar: the mark, the workspace, the parts, the agents, and Settings at its end */
+  nav { width: 232px; background: var(--rail); border-right: 1px solid var(--line); padding: 44px 8px 8px; flex: none; position: sticky; top: 0; height: 100vh; overflow: auto; display: flex; flex-direction: column; }
+  nav .brand { display: flex; align-items: center; gap: 10px; margin: 0 8px 26px; }
+  nav .brand svg { width: 22px; height: 16px; flex: none; }
+  nav .brand b { font: 400 18px Georgia, "Times New Roman", serif; }
+  nav .ws { display: flex; align-items: center; gap: 8px; margin: 0 8px 12px; min-width: 0; }
+  nav .ws .tile { width: 24px; height: 24px; border-radius: 6px; margin: 0; }
+  nav .ws div { min-width: 0; line-height: 1.3; }
+  nav .ws b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  nav .ws span { color: var(--soft); font-size: 13px; }
+  nav a { display: flex; align-items: center; gap: 8px; padding: 5px 8px; margin: 1px 0; color: var(--ink); text-decoration: none; border-radius: 6px; min-width: 0; }
+  nav a:hover, nav a.on { background: var(--hover); }
+  nav a svg { width: 16px; height: 16px; flex: none; stroke: var(--soft); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  nav a span.name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  nav .gap { height: 14px; flex: none; }
+  nav .count { font-size: 12px; color: var(--soft); }
+  nav .group { display: flex; align-items: center; gap: 2px; }
+  nav .group a { flex: 1; }
+  nav .plus { border: 0; padding: 5px; border-radius: 6px; display: grid; place-items: center; }
+  nav .plus svg { width: 16px; height: 16px; stroke: var(--soft); fill: none; stroke-width: 1.5; stroke-linecap: round; }
+  nav .grow { flex: 1; }
+  nav .end { border-top: 1px solid var(--line); margin: 8px -8px 0; padding: 8px 8px 0; }
+
+  main { flex: 1; padding: 44px 32px 80px; max-width: 920px; min-width: 0; margin: 0 auto; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 0 0 4px; font-weight: 600; letter-spacing: -0.01em; }
+  h3 { font-size: 13px; margin: 32px 0 8px; font-weight: 400; color: var(--soft); }
+  .soft { color: var(--soft); }
+  main a { color: var(--link); text-decoration: none; }
+  main a:hover { text-decoration: underline; }
+
+  /* a state is a dot and a word: full for on, a ring for off */
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--soft); margin-right: 6px; vertical-align: 1px; }
+  .dot.off { background: none; box-shadow: inset 0 0 0 1.5px var(--soft); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+
+  /* a list: one thing in each row, its name first, the facts around it in grey */
+  .list { margin: 0; padding: 0; list-style: none; }
+  .list > li { padding: 10px 0; display: flex; gap: 12px; align-items: flex-start; }
+  .list > li + li { border-top: 1px solid var(--line); }
+  .list > li.pick { cursor: pointer; margin: 0 -10px; padding: 10px; border-radius: 8px; border-top-color: transparent; }
+  .list > li.pick:hover, .list > li.pick.on { background: var(--hover); }
+  .list .body { flex: 1; min-width: 0; }
+  .list .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .list .head b { font-weight: 500; }
+  .list .head .soft { font-size: 13px; }
+  .list .words { margin: 2px 0 0; overflow-wrap: anywhere; }
+  .list .side { flex: none; text-align: right; }
+  .tile { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--hover); font-size: 11px; font-weight: 600; text-transform: uppercase; margin-top: 1px; }
+  .tile.t0 { color: var(--tint-0); } .tile.t1 { color: var(--tint-1); } .tile.t2 { color: var(--tint-2); } .tile.t3 { color: var(--tint-3); } .tile.t4 { color: var(--tint-4); } .tile.t5 { color: var(--tint-5); }
+  .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--soft); margin: 4px 6px 0 0; overflow-wrap: anywhere; }
+  .day { color: var(--faint); font-size: 12px; margin: 14px 0 0; }
+
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; font-weight: 400; font-size: 13px; color: var(--soft); padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { white-space: nowrap; }
+  tr.pick { cursor: pointer; }
+  tr.pick:hover td { background: var(--hover); }
+  pre { font: 13px/1.55 var(--mono); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow: auto; white-space: pre-wrap; margin: 8px 0 16px; }
+  pre.one { margin: 0; flex: 1; min-width: 0; }
+
+  button, select, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line2); background: transparent; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+  button:hover { background: var(--hover); }
+  button.main { background: var(--inverse); border-color: var(--inverse); color: var(--inverse-ink); }
+  button.main:hover { opacity: 0.9; background: var(--inverse); }
+  button.link { border: 0; background: none; padding: 0; color: var(--link); font-weight: 400; }
+  button.link:hover { text-decoration: underline; background: none; }
+  select, input[type=text], input[type=date] { border: 1px solid var(--line2); padding: 5px 10px; background: transparent; border-radius: 6px; }
+  input::placeholder { color: var(--faint); }
+  input[type=text].wide { flex: 1; min-width: 220px; }
+  :focus { outline: none; }
+  :focus-visible { outline: 1px solid var(--link); outline-offset: -1px; }
+  label { color: var(--soft); font-size: 13px; }
+  label input, label select { color: var(--ink); margin-left: 6px; font-size: 14px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
+  .note { color: var(--soft); margin: 8px 0 14px; max-width: 70ch; }
+  .err { color: var(--bad); margin: 14px 0; }
+  .ask { border: 1px solid var(--line2); border-radius: 10px; padding: 14px 16px 2px; margin: 0 0 14px; }
+
+  .ic { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .grow { flex: 1; }
+  .tile .ic { width: 12px; height: 12px; stroke-width: 2; color: var(--ok); }
+
+  /* the head of a page: where you are, as a path, and at its right what you can do there */
+  .top { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; min-height: 32px; }
+  .top h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .top h2 button.link { color: var(--soft); font: inherit; }
+  .top h2 i { font-style: normal; font-weight: 400; color: var(--faint); margin: 0 7px; }
+  .top > button { flex: none; display: flex; align-items: center; gap: 7px; }
+  .top > button.on { background: var(--hover); }
+  .facts { color: var(--soft); margin: -8px 0 0; display: flex; gap: 6px 16px; flex-wrap: wrap; align-items: center; }
+  .facts .tile { margin: 0; }
+  .search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line2); border-radius: 6px; padding: 6px 10px; margin: 0 0 14px; color: var(--soft); }
+  .search input[type=text] { border: 0; flex: 1; min-width: 0; background: none; padding: 0; color: var(--ink); }
+  .search input:focus-visible { outline: none; }
+  .search:focus-within { border-color: var(--soft); }
+  td .ic { vertical-align: -3px; margin-right: 8px; color: var(--soft); }
+  .drop { border: 1px dashed var(--line2); border-radius: 8px; padding: 14px 16px; margin: 14px 0 0; color: var(--soft); }
+  main.over .drop, .drop.over { border-color: var(--soft); color: var(--ink); background: var(--raised); }
+  main.over table { outline: 1px dashed var(--soft); outline-offset: 6px; }
+  .list .drop, .list .row { margin: 8px 0 0; }
+
+  /* one thing in one line: a row with fixed places, so that each list of the page reads the same */
+  .rows { margin: 0; padding: 0; list-style: none; }
+  .rows > li { display: grid; align-items: center; column-gap: 12px; min-height: 38px; padding: 0 4px; }
+  .rows > li + li { border-top: 1px solid var(--line); }
+  .rows > li.pick { cursor: pointer; }
+  .rows > li.pick:hover { background: var(--hover); }
+  .rows > li > .tile, .rows > li > .dot { margin: 0; }
+  .rows b { font-weight: 500; }
+  .rows .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .rows .end { text-align: right; white-space: nowrap; }
+  .rows .mono { font-size: 12px; }
+  .rows .ic { color: var(--soft); vertical-align: -3px; margin-right: 8px; }
+  .rows.files > li { grid-template-columns: minmax(0, 1fr) 150px 140px; }
+  .rows.agents > li { grid-template-columns: 22px 170px 52px minmax(0, 1fr) auto; }
+  .rows.did > li { grid-template-columns: 22px 130px minmax(0, 1fr) 110px 40px; }
+  .rows.needs > li { grid-template-columns: 7px minmax(0, 1fr); }
+  .rows.acc > li { grid-template-columns: 22px minmax(0, 1fr) 170px; min-height: 44px; }
+  .rows.acc select { width: 100%; }
+  .sec { display: flex; align-items: baseline; gap: 12px; margin: 32px 0 8px; }
+  .sec h3 { margin: 0; flex: 1; }
+  .sec button.link, .sec a, .sec .soft { font-size: 13px; }
+  .panel { border: 1px solid var(--line2); border-radius: 10px; padding: 0 16px 12px; margin: 0 0 16px; }
+  .panel .sec { margin: 12px 0 4px; }
+  .panel .note { margin: 10px 0 0; font-size: 13px; max-width: none; }
+  .panel.connect { padding: 14px 16px; }
+  .panel.connect .row { margin: 0; flex-wrap: nowrap; }
+  .panel.connect .row > div { flex: 1; min-width: 0; line-height: 1.45; }
+  .panel.connect b { font-weight: 500; display: block; }
+  .panel.connect button { flex: none; display: flex; align-items: center; gap: 7px; }
+  .panel.connect pre { margin: 12px 0 0; }
+  .panel.connect .vends { flex: none; display: flex; gap: 6px; padding-right: 4px; }
+  .vend { width: 16px; height: 16px; display: block; flex: none; }
+  .tile.pic { background: none; color: var(--ink); border-radius: 0; }
+  .rows.talks > li { grid-template-columns: 22px 170px minmax(0, 1fr) 140px; }
+  .rows.vers > li { grid-template-columns: 22px minmax(0, 1fr) 150px 130px; }
+  main.wide { max-width: 1240px; }
+  /* an application as a card: what it is, the last thing that was done in it, its state,
+     the agents that work in it */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .acard { display: flex; flex-direction: column; gap: 14px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); padding: 16px; font-weight: 400; min-width: 0; }
+  .acard { cursor: pointer; overflow: hidden; }
+  .acard:hover { border-color: var(--line2); background: var(--hover); }
+  .acard .hd { display: flex; gap: 12px; align-items: center; min-width: 0; }
+  .acard .hd > span:last-child { min-width: 0; }
+  .ico { width: 32px; height: 32px; border-radius: 8px; flex: none; display: grid; place-items: center; background: var(--hover); font-weight: 600; text-transform: uppercase; font-size: 13px; }
+  .ico.t0 { color: var(--tint-0); } .ico.t1 { color: var(--tint-1); } .ico.t2 { color: var(--tint-2); } .ico.t3 { color: var(--tint-3); } .ico.t4 { color: var(--tint-4); } .ico.t5 { color: var(--tint-5); }
+  .acard .hd b { display: block; font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acard .hd i { display: block; font-style: normal; color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acard .ft { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 13px; }
+  .acard .ft .tile { margin: 0; width: 18px; height: 18px; }
+  .acard .ft .state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .appframe { display: block; width: 100%; height: calc(100vh - 170px); min-height: 420px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  /* a conversation: each message with its writer and its time, the oldest first */
+  .feed { margin: 0; padding: 0; list-style: none; }
+  .feed > li { display: flex; gap: 12px; padding: 12px 0; }
+  .feed > li + li { border-top: 1px solid var(--line); }
+  .feed .tile { margin-top: 1px; }
+  .feed .body { flex: 1; min-width: 0; }
+  .feed .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .feed .head b { font-weight: 500; }
+  .feed .head .soft { font-size: 13px; }
+  .feed .text { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .feed .re { margin: 5px 0 2px; padding-left: 9px; border-left: 2px solid var(--line2); color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="brand">
+    <svg viewBox="0 0 21 15" shape-rendering="crispEdges" role="img" aria-label="Dolton"><path fill="var(--mark-shadow)" d="M1 1h10v2h-10zM1 3h4v2h-4zM9 3h4v2h-4zM1 5h4v2h-4zM9 5h4v2h-4zM1 7h4v2h-4zM9 7h4v2h-4zM1 9h4v2h-4zM9 9h4v2h-4zM1 11h4v2h-4zM9 11h4v2h-4zM1 13h10v2h-10zM15 13h6v2h-6z"/><path fill="#F26A10" d="M0 0h10v2h-10zM0 2h4v2h-4zM8 2h4v2h-4zM0 4h4v2h-4zM8 4h4v2h-4zM0 6h4v2h-4zM8 6h4v2h-4zM0 8h4v2h-4zM8 8h4v2h-4zM0 10h4v2h-4zM8 10h4v2h-4zM0 12h10v2h-10zM14 12h6v2h-6z"/></svg>
+    <b>Dolton</b>
+  </div>
+  <div class="ws"><span class="tile" id="ws-tile">&nbsp;</span><div><b id="team">&nbsp;</b><span id="person"></span></div></div>
+  <a href="#applications"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12"/></svg><span class="name">Applications</span></a>
+  <a href="#files"><svg viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v7H2z"/></svg><span class="name">Files</span></a>
+  <a href="#people"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.6-2.4 2.6-3.5 5-3.5s4.400 1.100 5 3.500"/></svg><span class="name">People</span></a>
+  <a href="#activity"><svg viewBox="0 0 16 16"><path d="M1.5 8h3l2-4.5 3 9 2-4.5h3"/></svg><span class="name">Activity</span></a>
+  <div class="gap"></div>
+  <div class="group"><a href="#agents"><svg viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.200"/><path d="M2 13c.5-2 2-3 4-3s3.500 1 4 3"/><circle cx="11.500" cy="6.500" r="1.700"/><path d="M11.500 10c1.500 0 2.500.800 2.900 2.300"/></svg><span class="name">Agents</span></a><button class="plus" id="rail-plus" title="Connect an agent" aria-label="Connect an agent"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div>
+  <div id="rail-agents"></div>
+  <div class="grow"></div>
+  <div class="end"><a href="#settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1.800v1.700M8 12.500v1.700M1.800 8h1.700M12.500 8h1.700M3.600 3.600l1.200 1.200M11.200 11.200l1.200 1.200M3.600 12.400l1.200-1.200M11.200 4.800l1.200-1.200"/></svg><span class="name">Settings</span></a></div>
+</nav>
+
+<main id="main"></main>
+<script>
+"use strict";
+// The page of one workspace, for a person in a browser (1 Dec 2026). A person manages the
+// agents here: who is in, what each one reaches, which calls wait for a yes. The page has
+// no editor: a person writes nothing in the workspace, and speaks to an agent in its own
+// program. Each part reads a route of the service, which checks each request.
+//
+// The key of the person's app, when the service asks for one: given once in the address
+// (#key=...), kept for this tab only, and sent with each request.
+(function () {
+  const m = location.hash.match(/[#&]key=([^&]+)/);
+  if (m) { sessionStorage.setItem("dolton-key", decodeURIComponent(m[1])); location.hash = ""; }
+})();
+const key = () => sessionStorage.getItem("dolton-key");
+async function call(path, body, method) {
+  const headers = {};
+  if (key()) headers["x-dolton-person"] = key();
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const r = await fetch(path, { method: method || (body === undefined ? "GET" : "POST"), headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const v = await r.json().catch(() => ({}));
+  if (!r.ok || v.error) throw new Error(v.error || ("The service answered " + r.status + "."));
+  return v;
+}
+const api = (path, body) => call(path, body);
+// The gateway of a hosted workspace gives the people and the workspaces of the person.
+// A workspace on this computer has none: then this is null.
+const hosted = call("/_frame/team").catch(() => null);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const when = (ms) => { if (!ms) return ""; const d = new Date(ms); const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
+const size = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
+const main = document.getElementById("main");
+const show = (html) => { main.innerHTML = html; };
+const fail = (e) => { main.insertAdjacentHTML("beforeend", '<p class="err">' + esc(e.message) + "</p>"); };
+const q = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+const by = (id) => document.getElementById(id);
+// the tint of an agent's mark: one of six, by its name
+const tint = (name) => "t" + ([...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 6);
+// The vendor's own mark of each program that we know (the paths of their current logos, from
+// the icon package @lobehub/icons-static-svg). Claude's has its own colour; the others take
+// the colour of the text, so that they read in the dark and in the light.
+const VENDOR = {
+  claude: ["M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"],
+  codex: ["M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"],
+  cursor: ["M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z"],
+  grok: ["M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"],
+};
+const vendorOf = (program) => { const p = String(program || "").toLowerCase(); return Object.keys(VENDOR).find((v) => p.includes(v)) || ""; };
+const vendorIcon = (v) => "<svg class='vend' viewBox='0 0 24 24' fill-rule='evenodd' style='fill:" + (v === "claude" ? "#D97757" : "currentColor") + ";stroke:none' aria-hidden='true'>" + VENDOR[v].map((d) => "<path d='" + d + "'/>").join("") + "</svg>";
+// the program of each agent, by its name: each list of the agents fills it
+const programs = {};
+// what waits: for each agent, the things that no session of it took; and the calls that
+// wait for the yes of a person
+let waiting = {}, heldCalls = [];
+async function attentionNow() {
+  try {
+    const att = await api("/api/attention");
+    waiting = {};
+    for (const w of att.late_wakes || []) waiting[w.agent] = (waiting[w.agent] || 0) + 1;
+    heldCalls = att.calls || [];
+    return att;
+  } catch (e) { return {}; }
+}
+const waitWords = (name) => waiting[name] ? waiting[name] + (waiting[name] === 1 ? " waits" : " wait") : "";
+async function agentsNow() {
+  const v = await api("/api/talk/agents");
+  for (const a of v.agents) programs[a.name] = a.program || "";
+  return v;
+}
+// the mark of an agent: the icon of its program when we have it, else its letter in its tint
+const mark = (name) => { const v = vendorOf(programs[name]); return v ? "<span class='tile pic'>" + vendorIcon(v) + "</span>" : "<span class='tile " + tint(name) + "'>" + esc(String(name || "?")[0]) + "</span>"; };
+let state = { agent: "", other: "", item: "", app: "", appPart: "", connectApp: false, path: "", filter: {}, joined: "", found: "", said: "", access: false, connect: false };
+const ICON = {
+  folder: "<path d='M2 4.500h4l1.500 1.500H14v7H2z'/>",
+  file: "<path d='M4 2h5l3 3v9H4z'/><path d='M9 2v3h3'/>",
+  upload: "<path d='M8 10.500V3'/><path d='M5 5.500l3-3 3 3'/><path d='M2.500 10.500v3h11v-3'/>",
+  search: "<circle cx='7' cy='7' r='4.500'/><path d='M10.500 10.500L14 14'/>",
+  copy: "<rect x='5' y='5' width='8.500' height='8.500' rx='1.500'/><path d='M3 10.500v-7a1 1 0 0 1 1-1h6.500'/>",
+  plus: "<path d='M8 3.500v9M3.500 8h9'/>",
+  gear: "<circle cx='8' cy='8' r='2'/><path d='M8 1.800v1.700M8 12.500v1.700M1.800 8h1.700M12.500 8h1.700M3.600 3.600l1.200 1.200M11.200 11.200l1.200 1.200M3.600 12.400l1.200-1.200M11.200 4.800l1.200-1.200'/>",
+  lock: "<rect x='3.500' y='7' width='9' height='6.500' rx='1.500'/><path d='M5.500 7V5a2.500 2.500 0 0 1 5 0v2'/>",
+};
+const ic = (n) => "<svg class='ic' viewBox='0 0 16 16' aria-hidden='true'>" + ICON[n] + "</svg>";
+const searchHtml = (id, words, value) => "<div class='search'>" + ic("search") + "<input type='text' id='" + id + "' placeholder='" + words + "' value='" + esc(value || "") + "'></div>";
+// The head of a page: its path, each part before the last one a way back, and its actions.
+const pageTop = (parts, actions) => "<div class='top'><h2>" + parts.map((p, i) => i === parts.length - 1 ? esc(p[0]) : "<button class='link' " + p[1] + ">" + esc(p[0]) + "</button>").join("<i>/</i>") + "</h2><span class='grow'></span>" + (actions || "") + "</div>";
+// A person drops files in for the agents: each one goes to the folder, as a new version.
+async function upload(folder, files, said) {
+  const out = [];
+  for (const f of files) {
+    if (said) said.textContent = "Sending " + f.name + "…";
+    const headers = {};
+    if (key()) headers["x-dolton-person"] = key();
+    try {
+      const r = await fetch("/api/drive/upload?" + q({ path: folder + "/" + f.name }), { method: "POST", headers, body: f });
+      const v = await r.json().catch(() => ({}));
+      out.push(v.text || v.error || ("The service answered " + r.status + "."));
+    } catch (e) { out.push(f.name + ": " + e.message); }
+  }
+  return out.join(" ");
+}
+
+function traceTable(entries) {
+  if (!entries.length) return '<p class="note">Nothing yet.</p>';
+  const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "now" : m < 60 ? m + "m" : m < 1440 ? Math.round(m / 60) + "h" : when(ms).slice(5, 10); };
+  // the day is said only when the lines are of more than one day
+  const days = new Set(entries.map((e) => when(e.at).slice(0, 10))).size > 1;
+  let html = "", day = "";
+  for (const e of entries.slice().reverse()) {
+    const d = when(e.at).slice(0, 10);
+    if (d !== day) { if (day) html += "</ul>"; day = d; html += (days ? "<div class='day'>" + (d === when(Date.now()).slice(0, 10) ? "Today" : d) + "</div>" : "") + "<ul class='rows did'>"; }
+    // each line opens what it is about: a message its conversation, a call in an
+    // application its input and its answer, a change of a file the file with its history
+    const to = e.act === "message" ? (/ to (\S+)$/.exec(e.words) || [])[1] : "", about = to ? "" : e.about;
+    const leads = to ? " data-of='" + esc(e.who) + "' data-with='" + esc(to) + "'" : e.id ? " data-call='" + esc(e.id) + "'" : /^\/drive\//.test(e.about || "") ? " data-file='" + esc(e.about) + "'" : /^t\d+$/.test(e.about || "") ? " data-app='" + esc(e.about) + "'" : "";
+    html += "<li" + (leads ? " class='pick'" + leads : "") + ">" + mark(e.who) + "<b class='cut'>" + esc(e.who) + "</b><span class='cut' title='" + esc(e.words + (about ? " " + about : "")) + "'>" + (e.ok ? "" : "<span class='dot bad'></span><span class='soft'>did not run:</span> ") + esc(e.words) +
+      (about ? " <span class='soft mono'>" + esc(about) + "</span>" : "") + "</span><span class='soft cut'>" + esc(e.system) + "</span><span class='soft end' title='" + when(e.at) + "'>" + ago(e.at) + "</span></li>";
+  }
+  return html + "</ul>";
+}
+// a line leads to what it is about
+function traceWire() {
+  main.querySelectorAll("li.pick[data-with]").forEach((li) => li.onclick = () => { location.hash = "#agents/" + encodeURIComponent(li.dataset.of) + "/" + encodeURIComponent(li.dataset.with); });
+  main.querySelectorAll(".rows.did li.pick[data-app]").forEach((li) => li.onclick = () => { location.hash = "#applications/" + encodeURIComponent(li.dataset.app); });
+  main.querySelectorAll("li.pick[data-call]").forEach((li) => li.onclick = () => { location.hash = "#activity/" + encodeURIComponent(li.dataset.call); });
+  main.querySelectorAll("li.pick[data-file]").forEach((li) => li.onclick = () => { state.path = li.dataset.file; state.found = ""; state.access = false; location.hash = "#files"; });
+}
+const sec = (name, link) => "<div class='sec'><h3>" + name + "</h3>" + (link || "") + "</div>";
+
+// The agents, one in one line: its state, what it says of itself, its program and its person.
+function agentRows(list) {
+  return "<ul class='rows agents'>" + list.map((a) =>
+    "<li class='pick' data-agent='" + esc(a.name) + "'>" + mark(a.name) + "<b class='cut'>" + esc(a.display || a.name) + "</b><span class='soft'><span class='dot" + (a.on ? "" : " off") + "'></span>" + (a.on ? "On" : "Off") + "</span>" +
+    "<span class='cut soft' title='" + esc(a.card || "") + "'>" + (waiting[a.name] ? "<span class='dot bad'></span>" + waitWords(a.name) + " for it · " : "") + esc(a.card || "") + "</span><span class='soft end'>" + esc([a.program, a.person_name || a.person].filter(Boolean).join(" · ")) + "</span></li>").join("") + "</ul>";
+}
+
+// The agents in the side bar, as in the app: each with its mark and its state.
+async function rail() {
+  try {
+    const list = (await agentsNow()).agents;
+    const open = location.hash;
+    by("rail-agents").innerHTML = list.map((a) => "<a href='#agents/" + encodeURIComponent(a.name) + "'" + (open === "#agents/" + encodeURIComponent(a.name) ? " class='on'" : "") + ">" + mark(a.name) + "<span class='name'>" + esc(a.display || a.name) + "</span>" + (waiting[a.name] ? "<span class='count'>" + waiting[a.name] + "</span>" : "") + "<span class='dot" + (a.on ? "" : " off") + "'></span></a>").join("");
+  } catch (e) { /* the side bar shows the agents when the service answers */ }
+}
+
+// One row brings an agent in: a button copies the prompt, which the page does not show.
+// After a copy the page waits for the new agent, and shows it when it is in.
+const connectLine = () => "Read " + location.origin + "/prompt.md and follow it to connect to Dolton.";
+const connectHtml = () => "<div class='panel connect'><div class='row'><span class='vends'>" + vendorIcon("claude") + vendorIcon("codex") + vendorIcon("cursor") + "</span><div><b>Connect your agent to Dolton</b><span class='soft' id='waiting'>" +
+  (state.joined ? "<span class='dot'></span>" + esc(state.joined) + " joined." : "Paste the prompt into Claude Code, Codex or Cursor.") + "</span></div><button class='main' id='copy'>" + ic("copy") + "<span>Copy prompt</span></button></div><pre id='line' hidden>" + esc(connectLine()) + "</pre></div>";
+let waitTimer = null;
+function connectWire(known, again) {
+  const btn = by("copy");
+  if (!btn) return;
+  const watch = () => {
+    clearInterval(waitTimer);
+    waitTimer = setInterval(async () => {
+      if (!by("waiting")) { clearInterval(waitTimer); return; }
+      try {
+        const fresh = (await agentsNow()).agents.map((a) => a.name).filter((n) => !known.includes(n));
+        if (fresh.length) { clearInterval(waitTimer); state.joined = fresh[0]; rail(); again(); }
+      } catch (e) { /* the next look tries again */ }
+    }, 4000);
+  };
+  btn.onclick = async () => {
+    // the clipboard of the browser first; where a page may not use it, the older way; and
+    // where no way works, the page shows the prompt for a copy by hand
+    let done = false;
+    try { await navigator.clipboard.writeText(connectLine()); done = true; } catch (e) {
+      const t = document.createElement("textarea");
+      t.value = connectLine(); t.style.position = "fixed"; t.style.opacity = "0";
+      document.body.appendChild(t); t.select();
+      try { done = document.execCommand("copy"); } catch (e2) { /* shown below */ }
+      t.remove();
+    }
+    if (done) btn.lastChild.textContent = "Copied"; else { by("line").hidden = false; btn.lastChild.textContent = "Copy it from below"; }
+    by("waiting").innerHTML = "<span class='dot off'></span>Waiting for your agent…";
+    watch();
+  };
+  // with no agent yet, the page looks for the first one from the start
+  if (!known.length) watch();
+}
+
+// What waits for the person: a call that a rule holds, and a thing that no session took.
+const lasted = (minutes) => minutes < 120 ? minutes + " minutes" : minutes < 2880 ? Math.round(minutes / 60) + " hours" : Math.round(minutes / 1440) + " days";
+// A call that a rule of an application holds for the yes of a person. The agent that made
+// it tells its person; the yes is a click of the person here, on the page of the application
+// or of the agent.
+function callsHtml(calls) {
+  return calls.map((c) => "<div class='ask'><p class='words'><b>" + esc(c.agent) + "</b> wants to call <b>" + esc(c.tool) + "</b> in " + esc(c.title) + (c.said ? ": " + esc(c.said) : "") + "</p><pre>" + esc(JSON.stringify(c.arguments, null, 1)) + "</pre>" +
+    "<div class='row'><button class='main' data-call-yes='" + esc(c.id) + "'>Yes, run it one time</button><button data-call-no='" + esc(c.id) + "'>No</button></div></div>").join("");
+}
+function needsWire(again) {
+  main.querySelectorAll("[data-call-yes],[data-call-no]").forEach((b) => b.onclick = async () => { try { await api("/api/calls/" + encodeURIComponent(b.dataset.callYes || b.dataset.callNo), { yes: !!b.dataset.callYes }); again(); } catch (e) { fail(e); } });
+}
+
+const pages = {
+  // Each thing that was done, in files and in applications, one line for each, the newest
+  // first. A line opens what it is about.
+  async activity() {
+    if (state.item) return callPage();
+    const f = state.filter, most = 200;
+    const [rec, ws, all] = await Promise.all([api("/api/record?" + q(f)), api("/api/workspace"), api("/api/record")]);
+    const opt = (list, cur) => "<option value=''>all</option>" + list.map((v) => "<option" + (v === cur ? " selected" : "") + ">" + esc(v) + "</option>").join("");
+    // what agents and people did: Dolton's own notes (it told an agent of a thing, a wake did
+    // not land) are no lines here
+    const lines = rec.entries.filter((e) => e.who !== "Dolton");
+    show(pageTop([["Activity"]]) +
+      "<div class='row'><label>Agent <select id='f-agent'>" + opt((ws.agents || []).map((a) => a.name), f.agent) + "</select></label>" +
+      "<label>System <select id='f-system'>" + opt([...new Set(all.entries.filter((e) => e.who !== "Dolton").map((e) => e.system))], f.system) + "</select></label>" +
+      "<label>Day <input type='date' id='f-day' value='" + esc(f.day || "") + "'></label>" + (f.agent || f.system || f.day ? "<button id='f-clear'>Clear</button>" : "") +
+      "<span class='soft'>" + (lines.length > most ? "the last " + most + " of " : "") + lines.length + (lines.length === 1 ? " line" : " lines") + "</span></div>" + traceTable(lines.slice(-most)));
+    traceWire();
+    for (const k of ["agent", "system", "day"]) by("f-" + k).onchange = (e) => { state.filter[k] = e.target.value; pages.activity().catch(fail); };
+    if (by("f-clear")) by("f-clear").onclick = () => { state.filter = {}; pages.activity().catch(fail); };
+  },
+
+  async files() {
+    const d = await api("/api/drive?" + q({ path: state.path }));
+    const parts = d.path.split("/").filter(Boolean);
+    // the messages between the agents show as conversations (the page of an agent), not as files
+    if (d.folder && parts.length === 1) d.entries = d.entries.filter((e) => e.name !== "inbox");
+    const team = d.folder && /^\/drive\/team(\/|$)/.test(d.path);
+    // a person sets who reads and who writes a path of the team, of the notes or of the inboxes
+    const ruled = /^\/drive\/(team|notes|inbox)(\/|$)/.test(d.path);
+    const [dr, ag] = await Promise.all([api("/api/drive/access").catch(() => ({ rules: [] })), ruled && state.access ? agentsNow() : null]);
+    const limited = new Set((dr.rules || []).map((r) => r.path));
+    let html = pageTop(parts.map((p, i) => [i ? p : "Files", "data-path='/" + esc(parts.slice(0, i + 1).join("/")) + "'"]),
+      (ruled ? "<button id='acc'" + (state.access ? " class='on'" : "") + ">" + ic("lock") + "Access</button>" : "") + (team ? "<button id='pick'>" + ic("upload") + "Upload</button><input type='file' id='up' multiple hidden>" : ""));
+    if (ag) {
+      // The level of each agent here, to pick. A rule names its agents: write gives read too.
+      const own = d.rule && d.rule.path === d.path;
+      const has = (l, a) => l.includes("*") || l.includes(a);
+      const level = (a) => !d.rule || has(d.rule.write, a) ? "write" : has(d.rule.read, a) ? "read" : "none";
+      html += "<div class='panel'>" + sec("Access", "<span class='soft' id='acc-said'></span>" + (own ? "<button class='link' id='acc-open'>Open it to each agent</button>" : "")) +
+        (ag.agents.length ? "<ul class='rows acc'>" + ag.agents.map((a) => "<li>" + mark(a.name) + "<span class='cut'>" + esc(a.display || a.name) + (a.program && a.program !== (a.display || a.name) ? " <span class='soft'>" + esc(a.program) + "</span>" : "") + "</span><select data-acc='" + esc(a.name) + "'>" +
+          [["write", "Read and write"], ["read", "Read only"], ["none", "No access"]].map((l) => "<option value='" + l[0] + "'" + (l[0] === level(a.name) ? " selected" : "") + ">" + l[1] + "</option>").join("") + "</select></li>").join("") + "</ul>" : "") +
+        "<p class='note'>" + (!ag.agents.length ? "No agent yet." : !d.rule ? "Each agent reads and writes here." : own ? "A rule of " + esc(d.rule.by) + ". An agent that joins later has no access here." :
+          "The rule of <button class='link' data-path='" + esc(d.rule.path) + "'>" + esc(d.rule.path.replace(/^\/drive\//, "")) + "</button> holds here. A change makes a rule for this " + (d.folder ? "folder" : "file") + ".") + "</p></div>";
+    }
+    if (d.folder) html += searchHtml("f-q", parts.length > 1 ? "Find in this folder" : "Find in the files", state.found) + "<div id='found'></div>";
+    html += "<p class='note' id='up-said'>" + esc(state.said) + "</p>";
+    state.said = "";
+    if (d.folder) {
+      html += d.entries.length ? "<table><tr><th>Name</th><th>Changed by</th><th>When</th><th>Version</th><th>Size</th></tr>" + d.entries.map((e) =>
+        "<tr class='pick' data-path='" + esc(d.path + "/" + e.name) + "'><td>" + ic(e.folder ? "folder" : "file") + esc(e.name) + (e.folder ? "/" : "") + (e.title || e.words ? " <span class='soft'>" + esc(e.title || e.words) + "</span>" : "") + (limited.has(d.path + "/" + e.name) ? " <span class='chip'>limited access</span>" : "") +
+        "</td><td>" + esc(e.change ? e.change.by : "") + "</td><td class='mono soft'>" + (e.change ? when(e.change.at) : "") + "</td><td>" + (e.change ? e.change.version : "") + "</td><td class='soft'>" + (e.folder ? "" : size(e.bytes || 0)) + "</td></tr>").join("") + "</table>"
+        : team ? "<div class='drop'>No files here yet. Drop files on this page, or ask an agent to save its work here.</div>" : "<p class='note'>No files here yet.</p>";
+    } else {
+      html += "<p class='note'>Version " + (d.change ? d.change.version : "?") + ", " + size(d.bytes) + (d.change ? ", by " + esc(d.change.by) + " at " + when(d.change.at) : "") + (d.change && d.change.source ? ". Source: " + esc(d.change.source) : "") + (d.kind ? ". The text inside this " + esc(d.kind) + " file:" : "") + "</p>" +
+        (d.text === null ? "<p class='note'>" + (d.kind ? "This " + esc(d.kind) + " file has no text that can be read." : "This is not a text file.") + "</p>" : "<pre>" + esc(d.text) + "</pre>") +
+        "<h3>History</h3><table><tr><th>Version</th><th>What</th><th>By</th><th>When</th><th>Why</th><th>Source</th></tr>" + d.history.slice().reverse().map((c) =>
+          "<tr><td>" + c.version + "</td><td>" + esc(c.op) + "</td><td>" + esc(c.by) + "</td><td class='mono soft'>" + when(c.at) + "</td><td class='soft'>" + esc(c.why || c.what || "") + "</td><td class='soft'>" + esc(c.source || "") + "</td></tr>").join("") + "</table>";
+    }
+    show(html);
+    main.querySelectorAll("[data-path]").forEach((el) => el.onclick = () => { state.path = el.dataset.path; state.found = ""; state.access = false; pages.files().catch(fail); });
+    if (by("acc")) by("acc").onclick = () => { state.access = !state.access; pages.files().catch(fail); };
+    const keep = async (read, write, said) => {
+      try { await api("/api/drive/access", { path: d.path, read, write }); await pages.files(); if (by("acc-said")) by("acc-said").textContent = said; } catch (e) { fail(e); }
+    };
+    main.querySelectorAll("select[data-acc]").forEach((sel) => sel.onchange = () => {
+      const read = [], write = [];
+      main.querySelectorAll("select[data-acc]").forEach((x) => { if (x.value === "write") write.push(x.dataset.acc); else if (x.value === "read") read.push(x.dataset.acc); });
+      // a rule with no agent is no rule: the service then opens the path to each agent
+      if (!read.length && !write.length) { pages.files().then(() => { by("acc-said").textContent = "One agent at least must read here."; }).catch(fail); return; }
+      keep(read, write, "Saved.");
+    });
+    if (by("acc-open")) by("acc-open").onclick = () => keep([], [], "");
+    const find = async () => {
+      state.found = by("f-q").value.trim();
+      if (!state.found) { by("found").innerHTML = ""; return; }
+      try { const v = await api("/api/drive", { command: "find", query: state.found, path: parts.length > 1 ? d.path : "" }); by("found").innerHTML = "<pre>" + esc(v.text) + "</pre>"; } catch (e) { fail(e); }
+    };
+    if (d.folder) {
+      by("f-q").onkeydown = (e) => { if (e.key === "Enter") find(); };
+      if (state.found) find();
+    }
+    if (team) {
+      const send = async (files) => { if (!files.length) return; state.said = await upload(d.path, files, by("up-said")); await pages.files(); };
+      by("pick").onclick = () => by("up").click();
+      by("up").onchange = (e) => send([...e.target.files]).catch(fail);
+      main.ondragover = (e) => { e.preventDefault(); main.classList.add("over"); };
+      main.ondragleave = (e) => { if (!main.contains(e.relatedTarget)) main.classList.remove("over"); };
+      main.ondrop = (e) => { e.preventDefault(); main.classList.remove("over"); send([...e.dataTransfer.files]).catch(fail); };
+    }
+  },
+
+  // The applications as cards, as in the Dolton app: the connected products first, then the
+  // applications that live in the workspace. A card opens the application.
+  async applications() {
+    if (state.app) return state.appPart === "settings" ? appSettings() : appView();
+    const [apps, all] = await Promise.all([api("/api/applications"), agentsNow(), attentionNow()]);
+    // a card says three things: what the application is, its state, and the agents that reach it
+    const card = (t) => {
+      const reach = t.gateway ? all.agents.filter((a) => !(t.off || []).includes(a.name)) : [];
+      const held = heldCalls.filter((c) => c.tab === t.id).length;
+      const st = held ? "<span class='dot bad'></span>" + held + (held === 1 ? " call waits for your yes" : " calls wait for your yes") : t.signed_in === false ? "<span class='dot off'></span>Not signed in" : "<span class='dot ok'></span>" + (t.kind === "hosted" ? "Ready" : "Connected");
+      return "<div class='acard' role='button' tabindex='0' data-app='" + esc(t.id) + "'>" + "<span class='hd'><span class='ico " + tint(t.title) + "'>" + esc(String(t.title || "?")[0]) + "</span><span><b>" + esc(t.title) + "</b><i>" + appLine(t) + "</i></span></span>" +
+        "<span class='ft'><span class='state'>" + st + "</span>" + (reach.length ? reach.slice(0, 5).map((a) => mark(a.name)).join("") + (reach.length > 5 ? "<span>+" + (reach.length - 5) + "</span>" : "") : "<span>no agent</span>") + "</span></div>";
+    };
+    const out = apps.applications.filter((t) => t.kind !== "hosted"), own = apps.applications.filter((t) => t.kind === "hosted");
+    show(pageTop([["Applications"]], state.connectApp ? "" : "<button id='app-more'>" + ic("plus") + "Connect an application</button>") +
+      (state.connectApp || !apps.applications.length ? "<div class='panel connect'><div class='row'><input type='text' class='wide' id='app-link' placeholder='Its link, or the name of a product: Linear, Notion, Granola'><button class='main' id='app-go'>Connect</button></div></div>" : "") +
+      (out.length ? "<h3>Connected</h3><div class='grid'>" + out.map(card).join("") + "</div>" : "") +
+      (own.length ? "<h3>In this workspace</h3><div class='grid'>" + own.map(card).join("") + "</div>" : ""));
+    main.querySelectorAll("[data-app]").forEach((el) => { el.onclick = () => { location.hash = "#applications/" + encodeURIComponent(el.dataset.app); }; el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
+    if (by("app-more")) by("app-more").onclick = () => { state.connectApp = true; pages.applications().then(() => by("app-link").focus()).catch(fail); };
+    const go = async () => {
+      const link = by("app-link").value.trim();
+      if (!link) return;
+      try { const v = await api("/api/applications", { link }); state.connectApp = false; location.hash = "#applications/" + encodeURIComponent(v.application.id); } catch (e) { fail(e); }
+    };
+    if (by("app-go")) { by("app-go").onclick = go; by("app-link").onkeydown = (e) => { if (e.key === "Enter") go(); }; }
+  },
+
+  async agents() {
+    if (state.agent) return state.other ? talkPage() : agentPage();
+    const list = (await agentsNow()).agents;
+    const open = state.connect || !list.length || state.joined;
+    show(pageTop([["Agents"]], open ? "" : "<button id='more'>" + ic("plus") + "Connect an agent</button>") + (open ? connectHtml() : "") + (list.length ? agentRows(list) : ""));
+    agentWire();
+    if (by("more")) by("more").onclick = () => { state.connect = true; pages.agents().catch(fail); };
+    connectWire(list.map((a) => a.name), () => pages.agents().catch(fail));
+  },
+
+  async people() {
+    const h = await hosted;
+    if (!h) {
+      const ws = await api("/api/workspace");
+      show("<h2>People</h2><ul class='list'><li><span class='tile'>" + esc((ws.person || "?")[0]) + "</span><div class='body'><div class='head'><b>" + esc(ws.person_name || ws.person) + "</b><span class='soft'>owner</span></div></div></li></ul><p class='note'>This workspace is on this computer: it has one person.</p>");
+      return;
+    }
+    const p = await call("/_frame/people");
+    let html = "<h2>People</h2><ul class='list'>" + p.people.map((m) =>
+      "<li>" + mark(m.name || m.id) + "<div class='body'><div class='head'><b>" + esc(m.name || m.id) + "</b><span class='soft'>" + esc(m.role || "member") + (m.id === p.me ? ", you" : "") + "</span></div><p class='words soft'>" +
+      ((m.agents || []).map((a) => esc(a.name)).join(", ") || "no agent yet") + "</p></div>" + (m.id === p.me ? "" : "<div class='side'><button data-out='" + esc(m.id) + "' data-name='" + esc(m.name || m.id) + "'>Remove</button></div>") + "</li>").join("") + "</ul>";
+    html += "<h3>Invite a person</h3><div class='row'><button class='main' id='invite'>Make a link</button><pre class='one' id='link' hidden></pre><button id='link-copy' hidden>Copy</button></div><p class='note' id='invite-said'></p>";
+    show(html);
+    by("invite").onclick = async () => {
+      try {
+        const v = await call("/_frame/invites", {});
+        by("link").textContent = v.link; by("link").hidden = false; by("link-copy").hidden = false;
+        by("invite-said").textContent = "The link is for one person, and it works for " + v.days + " days.";
+      } catch (e) { fail(e); }
+    };
+    by("link-copy").onclick = async () => { try { await navigator.clipboard.writeText(by("link").textContent); by("link-copy").textContent = "Copied"; } catch (e) { /* the person copies by hand */ } };
+    main.querySelectorAll("[data-out]").forEach((b) => b.onclick = async () => {
+      if (!confirm("Remove " + b.dataset.name + " from this workspace? Their agents leave too.")) return;
+      try { await call("/_frame/people/" + encodeURIComponent(b.dataset.out), undefined, "DELETE"); await pages.people(); } catch (e) { fail(e); }
+    });
+  },
+
+  async settings() {
+    const [h, ws] = await Promise.all([hosted, api("/api/workspace")]);
+    let html = "<h2>Settings</h2><h3>Name</h3><div class='row'><input type='text' class='wide' id='ws-name' value='" + esc(ws.name) + "'><button class='main' id='ws-save'>Save</button><span class='soft' id='ws-said'></span></div>";
+    const days = (ws.messages || {}).days ?? 30;
+    const spans = [[30, "30 days"], [90, "90 days"], [365, "1 year"], [0, "for ever"]];
+    if (!spans.some((d) => d[0] === days)) spans.unshift([days, days + " days"]);
+    html += "<h3>Messages between agents</h3><div class='row'><label>Kept <select id='msg-days'>" + spans.map((d) => "<option value='" + d[0] + "'" + (d[0] === days ? " selected" : "") + ">" + d[1] + "</option>").join("") + "</select></label><span class='soft' id='msg-said'></span></div>";
+    let teams = [];
+    if (h) {
+      teams = (await call("/_frame/teams").catch(() => ({ teams: [] }))).teams;
+      html += "<h3>Your workspaces</h3><ul class='list'>" + teams.map((t) => "<li><div class='body'><div class='head'><b>" + esc(t.name || t.id) + "</b>" + (t.current ? "<span class='soft'>open now</span>" : "") + "</div></div>" + (t.current ? "" : "<div class='side'><button data-open='" + esc(t.id) + "'>Open</button></div>") + "</li>").join("") + "</ul>" +
+        "<div class='row' style='margin-top:14px'><input type='text' class='wide' id='new-name' placeholder='Name of a new workspace'><button id='new-go'>Make it</button></div>";
+    }
+    const o = esc(location.origin);
+    const rows = [
+      ["GET", "/prompt.md", "The page that an agent reads to connect."],
+      ["GET", "/guide.md", "The guide for an agent that is connected."],
+      ["GET", "/api/workspace", "The workspace: its agents and applications."],
+      ["GET", "/api/talk/agents", "The agents, each with its card and if it is on now."],
+      ["GET", "/api/agents/<name>/access", "What one agent reaches in each application."],
+      ["POST", "/api/agents/<name>/access", "Set it: {\"levels\": {\"<application id>\": \"off\" | \"read\" | \"write\"}}."],
+      ["GET", "/api/applications", "The applications."],
+      ["POST", "/api/applications", "Connect one: {\"link\": \"...\"}."],
+      ["GET", "/api/record?agent=&system=&day=&task=", "What was done, by time."],
+      ["GET", "/api/drive?path=/drive/team", "A folder or a file of the drive, with its history."],
+      ["POST", "/api/drive/upload?path=/drive/team/<name>", "Drop a file in: the body is the file."],
+      ["GET", "/api/drive/access", "The access rules of the drive."],
+      ["POST", "/api/drive/access", "Set one: {\"path\", \"read\": [agents], \"write\": [agents]}."],
+    ];
+    html += "<h3>For your programs</h3><table><tr><th></th><th>Route</th><th>What it gives or does</th></tr>" + rows.map((r) => "<tr><td class='mono soft'>" + r[0] + "</td><td class='mono'>" + (r[0] === "GET" && !r[1].includes("<") && !r[1].includes("?") ? "<a href='" + esc(r[1]) + "' target='_blank' rel='noopener'>" + esc(r[1]) + "</a>" : esc(r[1])) + "</td><td>" + esc(r[2]) + "</td></tr>").join("") + "</table>" +
+      "<p class='note'>The address: <span class='mono'>" + o + "</span>. Each answer is JSON; a refusal has the field error, in words.</p>";
+    show(html);
+    by("ws-save").onclick = async () => {
+      const name = by("ws-name").value.trim();
+      if (!name) return;
+      try {
+        if (h) await call("/_frame/home/workspaces/" + encodeURIComponent(h.id) + "/name", { name }); else await api("/api/workspace/name", { name });
+        by("ws-said").textContent = "Saved."; by("team").textContent = name; by("ws-tile").textContent = name[0]; document.title = name + " · Dolton";
+      } catch (e) { fail(e); }
+    };
+    let kept = days;
+    by("msg-days").onchange = async () => {
+      const sel = by("msg-days"), d = Number(sel.value);
+      try {
+        const n = d ? (await api("/api/workspace/messages?" + q({ days: d }))).would_remove : 0;
+        if (n && !confirm(n + (n === 1 ? " message is" : " messages are") + " older than " + d + " days. Dolton removes " + (n === 1 ? "it" : "them") + " now, for good.")) { sel.value = String(kept); return; }
+        const v = await api("/api/workspace/messages", { days: d });
+        kept = d;
+        by("msg-said").textContent = v.removed ? "Saved. " + v.removed + " removed." : "Saved.";
+      } catch (e) { sel.value = String(kept); fail(e); }
+    };
+    main.querySelectorAll("[data-open]").forEach((b) => b.onclick = async () => { try { await call("/_frame/teams/" + encodeURIComponent(b.dataset.open) + "/session", {}); location.hash = ""; location.reload(); } catch (e) { fail(e); } });
+    const go = by("new-go");
+    if (go) go.onclick = async () => {
+      const name = by("new-name").value.trim();
+      if (!name) return;
+      try { const v = await call("/_frame/home/workspaces", { name }); await call("/_frame/teams/" + encodeURIComponent(v.id) + "/session", {}); location.hash = ""; location.reload(); } catch (e) { fail(e); }
+    };
+  },
+
+};
+
+const appKind = (t) => ({ hosted: "Lives in this workspace", mcp: "An MCP server", web: "A website" }[t.kind] || esc(t.kind || ""));
+const hostOf = (address) => { try { return new URL(address).host; } catch (e) { return String(address || ""); } };
+const appLine = (t) => appKind(t) + (t.kind !== "hosted" && t.address ? " · " + esc(hostOf(t.address)) : "");
+const signWords = (t) => t.signed_in === null || t.signed_in === undefined ? "no sign-in" : t.open ? "needs no sign-in" : t.signed_in ? "<span class='dot ok'></span>you are signed in" : "<span class='dot off'></span>you are not signed in";
+// what a rule of an application says, in words
+function ruleWords(r) {
+  const out = [];
+  if (r.yes) out.push("each call waits for the yes of a person");
+  if ((r.agents || []).length) out.push("only " + r.agents.join(", ") + " may call it");
+  if ((r.needs || []).length) out.push("the call must give " + r.needs.join(", "));
+  for (const [k, v] of Object.entries(r.values || {})) out.push(k + " is one of " + v.join(", "));
+  for (const [k, v] of Object.entries(r.never || {})) out.push(k + " is never " + v.join(", "));
+  for (const [k, v] of Object.entries(r.formats || {})) out.push(k + " is a " + v);
+  for (const [k, v] of Object.entries(r.max || {})) out.push(k + " has " + v + " characters at most");
+  if (r.unless_found) out.push("no duplicate: " + r.unless_found.tool + " looks first");
+  return out.join("; ") || "no limit";
+}
+
+// The sign-in of a person to an application, in this browser: Dolton gives the address of
+// the product's own page, the product brings the browser back to the page of the
+// workspace with a code, and Dolton changes the code for the sign-in and keeps it.
+async function signIn(id) {
+  const v = await api("/api/connectors/" + encodeURIComponent(id) + "/signin", { redirect_uri: location.origin + "/home" });
+  if (v.signed_in) return true;
+  sessionStorage.setItem("dolton-signin-app", id);
+  location.href = v.url;
+  return false;
+}
+async function signInBack() {
+  const back = new URLSearchParams(location.search);
+  if (!back.get("state") || !(back.get("code") || back.get("error"))) return;
+  const id = sessionStorage.getItem("dolton-signin-app") || "";
+  sessionStorage.removeItem("dolton-signin-app");
+  history.replaceState(null, "", location.pathname + "#applications" + (id ? "/" + encodeURIComponent(id) : ""));
+  if (back.get("error")) { state.said = "The sign-in did not finish: " + (back.get("error_description") || back.get("error")) + "."; return; }
+  try { await api("/api/connectors/callback", { state: back.get("state"), code: back.get("code") }); } catch (e) { state.said = e.message; }
+}
+
+// One application, open: what is inside it. An application that lives in the workspace shows
+// its own page. A connected product shows what the agents can do in it (its tools) and what
+// they did. Its settings are behind a button. A call that waits for a yes is at the top.
+async function appView() {
+  const [apps] = await Promise.all([api("/api/applications"), attentionNow()]);
+  const t = apps.applications.find((x) => x.id === state.app);
+  if (!t) { location.hash = "#applications"; return; }
+  const needs = t.signed_in === false, held = heldCalls.filter((c) => c.tab === t.id), at = "/api/applications/" + encodeURIComponent(t.id);
+  let inside = "";
+  if (t.kind === "hosted") {
+    const page = await api(at + "/page").catch((e) => ({ why: e.message }));
+    inside = page.url ? "<iframe class='appframe' src='" + esc(page.url) + "' title='" + esc(t.title) + "'></iframe>" : "<p class='note'>" + esc(page.why || "This application has no page yet.") + "</p>";
+  } else {
+    const [tools, rec] = await Promise.all([t.kind === "mcp" && !needs ? api(at + "/tools").catch((e) => ({ tools: [], why: e.message })) : { tools: [] }, api("/api/record?" + q({ system: t.title })).catch(() => ({ entries: [] }))]);
+    inside = (needs ? "<p class='note'>The agents of a person act here under the sign-in of that person. Until you sign in, your agents cannot use it.</p>" : "") +
+      (t.kind === "mcp" && !needs ? "<h3>What the agents can do here</h3>" + (tools.tools.length ? "<table><tr><th>Tool</th><th>What it does</th><th></th></tr>" + tools.tools.map((x) => "<tr><td class='mono'>" + esc(x.name) + "</td><td>" + esc(String(x.description || "").split("\n")[0].slice(0, 220)) + "</td><td class='soft'>" + (x.deletes ? "deletes" : x.reads ? "only reads" : "changes") + "</td></tr>").join("") + "</table>" : "<p class='note'>" + esc(tools.why || "It gives no tools.") + "</p>") : "") +
+      "<h3>What the agents did here</h3>" + traceTable(rec.entries.filter((e) => e.who !== "Dolton").slice(-30));
+  }
+  show(pageTop([["Applications", "data-back"], [t.title]], (needs ? "<button class='main' id='app-in'>Sign in</button>" : "") + (t.kind !== "hosted" && t.address ? "<button id='app-site'>Open " + esc(hostOf(t.address)) + "</button>" : "") + "<button id='app-set'>" + ic("gear") + "Settings</button>") +
+    (state.said ? "<p class='err'>" + esc(state.said) + "</p>" : "") + callsHtml(held) + inside);
+  state.said = "";
+  traceWire();
+  needsWire(() => appView().catch(fail));
+  main.querySelector("[data-back]").onclick = () => { location.hash = "#applications"; };
+  by("app-set").onclick = () => { location.hash = "#applications/" + encodeURIComponent(t.id) + "/settings"; };
+  if (by("app-site")) by("app-site").onclick = () => window.open(new URL(t.address).origin, "_blank", "noopener");
+  if (by("app-in")) by("app-in").onclick = async () => { try { if (await signIn(t.id)) await appView(); } catch (e) { fail(e); } };
+}
+
+// The settings of one application: what it is, the person's sign-in, the level of each agent
+// in it (kept at once), its rules, and Remove.
+async function appSettings() {
+  const [apps, all] = await Promise.all([api("/api/applications"), agentsNow()]);
+  const t = apps.applications.find((x) => x.id === state.app);
+  if (!t) { location.hash = "#applications"; return; }
+  const pagePath = "/drive/apps/" + t.id + "/page/index.html", dataPath = "/drive/team/data/" + t.id;
+  const [rules, share, page] = await Promise.all([api("/api/applications/" + encodeURIComponent(t.id) + "/rules").catch(() => ({ rules: [] })), t.kind === "hosted" ? api("/api/applications/" + encodeURIComponent(t.id) + "/share").catch(() => null) : null,
+    t.kind === "hosted" ? api("/api/drive?" + q({ path: pagePath })).catch(() => null) : null]);
+  // the versions of the page: who wrote each one and when; an earlier one comes back with one click
+  const versions = page && page.history ? page.history.filter((c) => c.hash).slice().reverse() : [];
+  const versionsHtml = t.kind !== "hosted" ? "" : "<div class='sec'><h3>Versions of the page</h3><span class='soft' id='ver-said'></span></div>" + (versions.length ? "<ul class='rows vers'>" + versions.slice(0, 12).map((c, i) => "<li>" + mark(c.by) + "<span class='cut'><b>Version " + c.version + "</b> <span class='soft'>by " + esc(c.by) + "</span></span><span class='soft mono'>" + when(c.at) + "</span>" +
+      (i === 0 ? "<span class='soft end'>the page now</span>" : "<span class='end'><button data-back-to='" + c.version + "'>Put it back</button></span>") + "</li>").join("") + "</ul>" : "<p class='note'>The page has no version yet.</p>") +
+    "<h3>Its data</h3><p class='note'>The records of this application are files of the team: <button class='link' id='to-data'>Files / team / data / " + esc(t.id) + "</button>. Each change of a record has a version and its writer.</p>";
+  const levels = t.kind === "web" ? ["off", "read"] : ["off", "read", "write"];
+  // who opens an application that lives in the workspace: its people, or each one who has its link
+  const open = share ? share.level || "off" : "";
+  const shareHtml = !share ? "" : "<div class='sec'><h3>Who opens it</h3><span class='soft' id='share-said'></span></div><div class='row'><select id='share-level'>" +
+    [["off", "Only the people of this workspace"], ["view", "Each one who has the link reads it"], ["change", "Each one who has the link uses it"]].map((l) => "<option value='" + l[0] + "'" + (l[0] === open ? " selected" : "") + ">" + l[1] + "</option>").join("") + "</select>" +
+    (open !== "off" ? "<label><input type='checkbox' id='share-comments'" + (share.comments ? " checked" : "") + "> A reader may leave a comment</label>" : "") + "</div>" +
+    (share.url ? "<div class='row'><pre class='one' id='share-link'>" + esc(/^\//.test(share.url) ? location.origin + share.url : share.url) + "</pre><button id='share-copy'>Copy link</button></div>" : "");
+  const level = (a) => (t.off || []).includes(a) ? "off" : (t.read || []).includes(a) ? "read" : "write";
+  const needs = t.signed_in === false;
+  show(pageTop([["Applications", "data-back"], [t.title, "data-app-back"], ["Settings"]], (needs ? "<button class='main' id='app-in'>Sign in</button>" : t.signed_in && !t.open ? "<button id='app-out'>Sign out</button>" : "") + "<button id='app-gone'>Remove</button>") +
+    "<p class='facts'><span>" + appKind(t) + "</span>" + (t.address ? "<span class='mono'>" + esc(t.address) + "</span>" : "") + "<span>" + signWords(t) + "</span></p>" +
+    "<div class='sec'><h3>Accessible by</h3><span class='soft' id='acc-said'></span></div>" + (!t.gateway ? "<p class='note'>The agents do not reach this application through Dolton.</p>" : all.agents.length ? "<ul class='rows acc'>" + all.agents.map((a) => "<li>" + mark(a.name) + "<span class='cut'>" + esc(a.display || a.name) + "</span><select data-level='" + esc(a.name) + "'>" +
+      levels.map((l) => "<option value='" + l + "'" + (l === level(a.name) ? " selected" : "") + ">" + ({ off: "Off", read: "Read only", write: "Read and write" }[l]) + "</option>").join("") + "</select></li>").join("") + "</ul>" : "<p class='note'>No agent yet.</p>") +
+    shareHtml + versionsHtml +
+    "<h3>Rules</h3>" + (rules.rules.length ? "<table><tr><th>Tool</th><th>The rule</th></tr>" + rules.rules.map((r) => "<tr><td class='mono'>" + esc(r.tool === "*" ? "each tool" : r.tool) + "</td><td>" + esc(ruleWords(r)) + (r.why ? " <span class='soft'>" + esc(r.why) + "</span>" : "") + "</td></tr>").join("") + "</table>" : "<p class='note'>No rule. Each agent calls each tool that its level allows.</p>"));
+  main.querySelectorAll("[data-back-to]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Put version " + b.dataset.backTo + " of the page back? The page of now stays in the list as a version.")) return;
+    try { await api("/api/drive", { command: "restore", path: pagePath, version: Number(b.dataset.backTo), why: "an earlier version of the page, put back by a person" }); await appSettings(); by("ver-said").textContent = "Put back."; } catch (e) { fail(e); }
+  });
+  if (by("to-data")) by("to-data").onclick = () => { state.path = dataPath; state.found = ""; state.access = false; location.hash = "#files"; };
+  const shared = async (body) => { try { await api("/api/applications/" + encodeURIComponent(t.id) + "/share", body); await appSettings(); by("share-said").textContent = "Saved."; } catch (e) { fail(e); } };
+  if (by("share-level")) by("share-level").onchange = (e) => shared({ level: e.target.value });
+  if (by("share-comments")) by("share-comments").onchange = (e) => shared({ comments: e.target.checked });
+  if (by("share-copy")) by("share-copy").onclick = async () => { try { await navigator.clipboard.writeText(by("share-link").textContent); by("share-copy").textContent = "Copied"; } catch (e) { /* the person copies the link by hand */ } };
+  main.querySelector("[data-back]").onclick = () => { location.hash = "#applications"; };
+  main.querySelector("[data-app-back]").onclick = () => { location.hash = "#applications/" + encodeURIComponent(t.id); };
+  main.querySelectorAll("select[data-level]").forEach((sel) => sel.onchange = async () => {
+    try { await api("/api/applications", { access: { id: t.id, agent: sel.dataset.level, level: sel.value } }); by("acc-said").textContent = "Saved. It holds from the next call of the agent."; } catch (e) { fail(e); }
+  });
+  if (by("app-in")) by("app-in").onclick = async () => { try { if (await signIn(t.id)) await appSettings(); } catch (e) { fail(e); } };
+  if (by("app-out")) by("app-out").onclick = async () => { try { await api("/api/connectors/" + encodeURIComponent(t.id) + "/signout", {}); await appSettings(); } catch (e) { fail(e); } };
+  by("app-gone").onclick = async () => {
+    if (!confirm("Remove " + t.title + " from this workspace? The agents cannot use it any more. Its record stays.")) return;
+    try { await api("/api/applications", { remove: t.id }); location.hash = "#applications"; } catch (e) { fail(e); }
+  };
+}
+
+// One call in an application: who called which tool, for what, with which input, and what
+// came back or why it did not run.
+async function callPage() {
+  const c = await api("/api/record/call?" + q({ id: state.item }));
+  const pretty = (t) => { try { return JSON.stringify(JSON.parse(t), null, 2); } catch (e) { return String(t || ""); } };
+  show(pageTop([["Activity", "data-back"], [c.tool + " in " + c.application]]) +
+    "<p class='facts'>" + mark(c.agent) + "<span>" + esc(c.agent) + "</span><span>" + when(c.at) + "</span><span>" + (c.ms || 0) + " ms</span>" + (c.ok ? "" : "<span><span class='dot bad'></span>did not run</span>") + "</p>" +
+    (c.why ? "<h3>For what</h3><p class='words'>" + esc(c.why) + "</p>" : "") +
+    "<h3>Input</h3>" + (c.arguments ? "<pre>" + esc(pretty(c.arguments)) + "</pre>" : "<p class='note'>No input.</p>") +
+    (c.ok ? "<h3>What came back</h3><pre>" + esc(pretty(c.result)) + "</pre>" : "<h3>Why it did not run</h3><p class='words'>" + esc(c.error || "") + "</p>") +
+    (c.url ? "<p><a href='" + esc(c.url) + "' target='_blank' rel='noopener'>" + esc(c.url) + "</a></p>" : ""));
+  main.querySelector("[data-back]").onclick = () => { location.hash = "#activity"; };
+}
+
+// A row of an agent leads to its page.
+function agentWire() {
+  main.querySelectorAll("li.pick[data-agent]").forEach((li) => li.onclick = () => { location.hash = "#agents/" + encodeURIComponent(li.dataset.agent); });
+}
+
+// One conversation: what two agents sent each other, as one feed, the oldest first: who,
+// when, the words, the message that it answers, and if the other agent read it. A person
+// reads it here and writes nothing: a person speaks through their own agent.
+async function talkPage() {
+  const name = state.agent, other = state.other, most = 100;
+  const [all, got] = await Promise.all([agentsNow(), api("/api/talk/messages?" + q({ agent: name, with: other }))]);
+  const display = (n) => { const x = all.agents.find((y) => y.name === n); return x ? x.display || x.name : n; };
+  const msgs = got.messages, shown = msgs.slice(-most);
+  const first = (t) => { const l = String(t || "").trim().split("\n")[0]; return l.length > 90 ? l.slice(0, 90) + "…" : l; };
+  show(pageTop([["Agents", "data-back"], [display(name), "data-agent"], [display(other)]]) +
+    (msgs.length > most ? "<p class='note'>The last " + most + " of " + msgs.length + " messages.</p>" : "") +
+    (shown.length ? "<ul class='feed'>" + shown.map((m) => { const re = m.answers && msgs.find((x) => x.id === m.answers); return "<li>" + mark(m.by) + "<div class='body'><div class='head'><b>" + esc(display(m.by)) + "</b><span class='soft'>" + when(m.at) + "</span>" +
+      (m.read === false ? "<span class='soft'><span class='dot off'></span>" + esc(display(m.to)) + " did not read it yet</span>" : m.read === true ? "<span class='soft'>read</span>" : "") + "</div>" +
+      (re ? "<p class='re'>answers: " + esc(first(re.text)) + "</p>" : "") + "<p class='text'>" + esc(String(m.text || "").trim()) + "</p></div></li>"; }).join("") + "</ul>" : "<p class='note'>No message yet.</p>"));
+  main.querySelector("[data-back]").onclick = () => { location.hash = "#agents"; };
+  main.querySelector("[data-agent]").onclick = () => { location.hash = "#agents/" + encodeURIComponent(name); };
+}
+
+// The page of one agent: who it is, what it reaches, its conversations, what it did today. A
+// change of a level is kept at once.
+async function agentPage() {
+  const name = state.agent, at = "/api/agents/" + encodeURIComponent(name);
+  const all = (await agentsNow()).agents;
+  const a = all.find((x) => x.name === name);
+  if (!a) { location.hash = "#agents"; return; }
+  const [d, rec, dr, h, got, att] = await Promise.all([api(at + "/access"), api("/api/record?" + q({ agent: name, day: "today" })), api("/api/drive/access").catch(() => ({ rules: [] })), hosted,
+    api("/api/talk/messages?" + q({ agent: name })).catch(() => ({ messages: [] })), attentionNow()]);
+  // The conversations of this agent: one for each other agent that it sent a message to or
+  // got one from, with how many of the messages the agent that got them did not read yet.
+  const msgs = got.messages;
+  const talks = {};
+  for (const m of msgs) { const o = m.to === name ? m.by : m.to; const t = talks[o] || (talks[o] = { other: o, n: 0, at: 0, waits: 0 }); t.n += 1; t.at = Math.max(t.at, m.at); if (m.read === false) t.waits += 1; }
+  // what waits for this agent, and no session of it took
+  const waits = (att.late_wakes || []).filter((w) => w.agent === name);
+  const display = (n) => { const x = all.find((y) => y.name === n); return x ? x.display || x.name : n; };
+  const has = (l) => l.includes("*") || l.includes(name);
+  const rules = (dr.rules || []).map((r) => "<tr class='pick' data-folder='" + esc(r.path) + "'><td>" + ic("folder") + esc(r.path) + "</td><td>" + (has(r.write) ? "Reads and writes" : has(r.read) ? "Reads only" : "No access") + "</td><td class='soft'>rule of " + esc(r.by) + "</td></tr>").join("");
+  show(pageTop([["Agents", "data-back"], [a.display || a.name]], "<button id='gone'>Remove</button>") +
+    "<p class='facts'><span><span class='dot" + (a.on ? "" : " off") + "'></span>" + (a.on ? "On" : "Off") + "</span>" + (a.program ? "<span>" + esc(a.program) + "</span>" : "") + (a.person_name || a.person ? "<span>of " + esc(a.person_name || a.person) + "</span>" : "") + (a.display && a.display !== a.name ? "<span class='mono'>" + esc(a.name) + "</span>" : "") + "</p>" +
+    (a.card ? "<p class='words' style='margin-top:14px'>" + esc(a.card) + "</p>" : "") +
+    (heldCalls.some((c) => c.agent === name) ? "<h3>Waits for your yes</h3>" + callsHtml(heldCalls.filter((c) => c.agent === name)) : "") +
+    (waits.length ? "<h3>Waits for it</h3><ul class='rows needs'>" + waits.map((w) => "<li><span class='dot bad'></span><span class='cut' title='" + esc(w.words) + "'>" + lasted(w.minutes) + ": " + esc(w.words) + "</span></li>").join("") +
+      "</ul><p class='note'>No session of " + esc(a.display || a.name) + " took " + (waits.length === 1 ? "it" : "them") + ". Start " + esc(a.program || a.name) + ": it takes what waits at its start.</p>" : "") +
+    "<h3>Applications <span id='saved'></span></h3>" + (d.applications.length ? "<table><tr><th>Application</th><th>Kind</th><th>Level</th></tr>" + d.applications.map((t) => "<tr><td>" + esc(t.title) + "</td><td class='soft'>" + esc(t.kind) + "</td><td><select data-app='" + esc(t.id) + "'>" +
+        t.levels.map((l) => "<option value='" + l + "'" + (l === t.level ? " selected" : "") + ">" + ({ off: "Off", read: "Read only", write: "Read and write" }[l]) + "</option>").join("") + "</select></td></tr>").join("") + "</table>"
+      : "<p class='note'>No application yet.</p>") +
+    "<h3>Files</h3>" + (rules ? "<table><tr><th>Folder</th><th>Level</th><th></th></tr>" + rules + "</table><p class='note'>Each other folder: reads and writes.</p>" : "<p class='note'>Reads and writes each folder.</p>") +
+    "<h3>Conversations</h3>" + (msgs.length ? "<ul class='rows talks'>" + Object.values(talks).sort((x, y) => y.at - x.at).map((t) => "<li class='pick' data-talk='" + esc(t.other) + "'>" + mark(t.other) + "<b class='cut'>" + esc(display(t.other)) +
+      "</b><span class='soft cut'>" + t.n + (t.n === 1 ? " message" : " messages") + (t.waits ? " · <span class='dot off'></span>" + t.waits + " not read yet" : "") + "</span><span class='soft mono end'>" + when(t.at) + "</span></li>").join("") + "</ul>" : "<p class='note'>No conversation yet.</p>") +
+    "<h3>What it did</h3>" + traceTable(rec.entries));
+  traceWire();
+  needsWire(() => agentPage().catch(fail));
+  main.querySelectorAll("[data-talk]").forEach((li) => li.onclick = () => { location.hash = "#agents/" + encodeURIComponent(name) + "/" + encodeURIComponent(li.dataset.talk); });
+  main.querySelector("[data-back]").onclick = () => { location.hash = "#agents"; };
+  main.querySelectorAll("[data-folder]").forEach((tr) => tr.onclick = () => { state.path = tr.dataset.folder; state.found = ""; state.access = true; location.hash = "#files"; });
+  main.querySelectorAll("select[data-app]").forEach((s) => s.onchange = async () => {
+    const levels = {};
+    main.querySelectorAll("select[data-app]").forEach((x) => levels[x.dataset.app] = x.value);
+    try { await api(at + "/access", { levels }); by("saved").textContent = "· saved, it holds from the next call"; } catch (e) { fail(e); }
+  });
+  by("gone").onclick = async () => {
+    if (!confirm("Remove " + name + "? Its sign-in ends now. Its files and its record stay.")) return;
+    try { await call((h ? "/_frame/agents/" : "/api/agents/") + encodeURIComponent(name), undefined, "DELETE"); rail(); location.hash = "#agents"; } catch (e) { fail(e); }
+  };
+}
+
+async function route() {
+  const [part, arg, arg2] = location.hash.slice(1).split("&")[0].split("/");
+  const name = pages[part] ? part : "applications";
+  state.agent = name === "agents" && arg ? decodeURIComponent(arg) : "";
+  state.other = state.agent && arg2 ? decodeURIComponent(arg2) : "";
+  state.item = name === "activity" && arg ? decodeURIComponent(arg) : "";
+  state.app = name === "applications" && arg ? decodeURIComponent(arg) : "";
+  state.appPart = state.app && arg2 ? arg2 : "";
+  if (name !== "applications") state.connectApp = false;
+  main.classList.toggle("wide", name === "applications" && state.appPart !== "settings");
+  // what waits shows beside each agent of the side bar
+  attentionNow().then(rail);
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === (state.agent ? "#agents/" + encodeURIComponent(state.agent) : "#" + name)));
+  clearInterval(waitTimer);
+  main.ondragover = main.ondragleave = main.ondrop = null;
+  main.classList.remove("over");
+  if (name !== "agents") { state.joined = ""; state.connect = false; }
+  show("<p class='soft'>Reading…</p>");
+  try { await pages[name](); } catch (e) { show(""); fail(e); }
+}
+// a click on the part that is open reads it again
+document.querySelectorAll("nav a").forEach((a) => a.onclick = () => { if (location.hash === a.getAttribute("href")) route(); });
+// the plus of the side bar: the row that brings an agent in
+by("rail-plus").onclick = () => { state.connect = true; if (location.hash === "#agents") route(); else location.hash = "#agents"; };
+window.addEventListener("hashchange", route);
+api("/api/workspace").then((ws) => {
+  by("team").textContent = ws.name; by("ws-tile").textContent = (ws.name || "?")[0]; by("person").textContent = ws.personName || ws.person_name || ws.person || "";
+  document.title = ws.name + " · Dolton";
+}).catch(() => {});
+rail();
+// The first page: with no agent yet, Agents, where the way to connect one is; else the
+// applications.
+(async () => {
+  let none = false;
+  try { none = !(await agentsNow()).agents.length; } catch (e) { /* the first page says what is wrong */ }
+  // a sign-in to an application that comes back from the product's page
+  await signInBack();
+  if (!location.hash) { location.hash = none ? "#agents" : "#applications"; return; }
+  route();
+})();
+</script>
+</body>
+</html>

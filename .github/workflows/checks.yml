@@ -1,0 +1,27 @@
+name: checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: the tests of the workspace service and the core
+        run: cargo test --locked -p dolton-agent -p dolton-core
+      - name: the tests of the gateway, with SurrealDB
+        run: SURREAL_BIN=$(sh scripts/surreal-install.sh "$RUNNER_TEMP/surreal" | tail -1) sh scripts/test-gateway.sh
+      - name: no code that nothing uses
+        run: python3 scripts/unused.py
+  self-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: the whole start of a team in Docker
+        run: sh scripts/self-host-check.sh

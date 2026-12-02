@@ -1,0 +1,32 @@
+[package]
+name = "dolton-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The gateway of hosted Dolton: who a request is for (agent tokens, person sessions, from the frame in SurrealDB), a signed pass to the team's machine, and the call log"
+
+[[bin]]
+name = "dolton-gateway"
+path = "src/main.rs"
+
+[dependencies]
+# the pass: the same code that the team's machine checks it with
+dolton-core = { path = "../dolton-core" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+axum = { version = "0.8", features = ["json", "query"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+# to the team's machine (streams, no buffering), to SurrealDB (HTTP /rpc and /sql),
+# and with TLS to the webhooks of the wakes and to the sign-in providers
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+futures-util = { version = "0.3", default-features = false }
+# SHA-256 of the tokens and the random bytes of new ones
+ring = "0.17"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tempfile = "3"

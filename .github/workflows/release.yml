@@ -1,0 +1,62 @@
+# A release: the program `dolton` for macOS and Linux, each with its SHA-256 sum, for
+# install.sh. It runs when a tag v<version> is pushed (git tag v0.1.0 && git push origin
+# v0.1.0), or by hand with the name of a tag that exists.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to release (it must exist)
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-14
+          - target: x86_64-apple-darwin
+            runner: macos-14
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: build
+        run: cargo build --release --locked -p dolton-agent --bin dolton --target ${{ matrix.target }}
+      - name: pack
+        run: |
+          name=dolton-${{ matrix.target }}.tar.gz
+          tar czf "$name" -C target/${{ matrix.target }}/release dolton
+          if command -v shasum >/dev/null; then shasum -a 256 "$name" > "$name.sha256"; else sha256sum "$name" > "$name.sha256"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dolton-${{ matrix.target }}
+          path: dolton-${{ matrix.target }}.tar.gz*
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release create "$TAG" out/* --repo "${{ github.repository }}" --title "Dolton $TAG" --generate-notes

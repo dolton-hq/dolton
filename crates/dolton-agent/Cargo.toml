@@ -1,0 +1,49 @@
+[package]
+name = "dolton-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The service of a team: its agents and their talk, its connected applications, its context; the agents connect from outside"
+
+[[bin]]
+name = "dolton-agent"
+path = "src/main.rs"
+
+# the tools of a workspace at the command line: a client of the MCP server, with no tool of its own
+[[bin]]
+name = "dolton"
+path = "src/bin/dolton.rs"
+
+[dependencies]
+dolton-core = { path = "../dolton-core" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+blake3.workspace = true
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
+clap = { version = "4", features = ["derive", "env"] }
+tracing = "0.1"
+libc = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "fs"] }
+axum = { version = "0.8", features = ["json", "query"] }
+# the pass-through to the team's own model, streams and all; with TLS for a model that a
+# team rents at a host (`own_model`)
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+# the answer of the team's own model as a stream, read on its way (`own_model`)
+futures-core = "0.3"
+# the check of the door's pass: Ed25519; the seal of the sign-ins to connected products
+ring = "0.17"
+# the addresses of a product's sign-in (`signin`)
+url = "2"
+# search by meaning over the team's notes (`recall`): a small embedding model that runs
+# on the team's machine, so no text leaves it
+fastembed = { version = "7", default-features = false, features = ["ort-download-binaries-rustls-tls", "hf-hub-rustls-tls"] }
+pdf-extract = "0.12"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+# the kept versions of the drive are packed (`kept.rs`)
+flate2 = "1"
+
+[dev-dependencies]
+tempfile = "3"

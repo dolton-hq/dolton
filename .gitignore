@@ -1,0 +1,7 @@
+/target
+.gstack/
+.DS_Store
+
+# the local gateway and its frame: settings with secrets, the database, logs
+/gateway.local/
+/selfhost.local/

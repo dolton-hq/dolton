@@ -1,0 +1,29 @@
+name: A fault
+description: Dolton did a thing that it must not do, or it did not do a thing that it says it does.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, step by step?
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: The build of Dolton
+      description: The name of the release, or the commit when you built it yourself.
+  - type: input
+    id: system
+    attributes:
+      label: Your computer and your agent programs
+      placeholder: macOS 26.1 on Apple silicon, Claude Code 2.4, Codex 0.169
+  - type: markdown
+    attributes:
+      value: A fault that a person could use against another person does not go here. Use "Report a vulnerability" on the Security page.
