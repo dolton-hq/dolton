@@ -60,7 +60,8 @@ curl -fsSL https://raw.githubusercontent.com/dolton-hq/dolton/main/install.sh | 
 dolton open ~/dolton/my-team
 ```
 
-The install puts the program `dolton` in `~/.local/bin` (macOS and Linux). The second
+The install puts the program `dolton` in `~/.local/bin` (macOS on Apple silicon, and
+Linux). The second
 line makes the workspace in that folder, starts it, and prints its address, for example
 `http://127.0.0.1:7790`. Open that address with `/home` at the end. Press **+** beside
 **Agents**, copy the prompt, and give it to your agent: it connects itself.
@@ -131,6 +132,8 @@ This is an early version. Read these before you use it for real work.
   workspaces with no failed call. The gateway is one process: there is no second one to
   take over.
 - **Tested** on macOS with Claude Code and Codex. The server runs in Linux containers.
+  A Mac with an Intel chip is not supported: the runtime of the search model (ONNX
+  Runtime) has no build for it.
   The HTTPS of `--domain` was tested with `localhost`; a certificate of a public domain
   comes from Let's Encrypt through Caddy.
 

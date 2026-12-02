@@ -1,4 +1,5 @@
-# A release: the program `dolton` for macOS and Linux, each with its SHA-256 sum, for
+# A release: the program `dolton` for macOS (Apple silicon) and Linux (Intel and ARM),
+# each with its SHA-256 sum, for
 # install.sh. It runs when a tag v<version> is pushed (git tag v0.1.0 && git push origin
 # v0.1.0), or by hand with the name of a tag that exists.
 name: release
@@ -19,8 +20,6 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            runner: macos-latest
-          - target: x86_64-apple-darwin
             runner: macos-latest
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04

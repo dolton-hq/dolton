@@ -3,8 +3,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/dolton-hq/dolton/main/install.sh | sh
 #
-# It downloads the program for this computer (macOS or Linux, Apple silicon, Intel or
-# ARM), checks its SHA-256 sum against the sum of the release, and puts it in
+# It downloads the program for this computer (macOS on Apple silicon, or Linux on Intel
+# or ARM), checks its SHA-256 sum against the sum of the release, and puts it in
 # ~/.local/bin (DOLTON_INSTALL_DIR names another folder). It needs no sudo and changes
 # no setting of the computer. Then: `dolton open ~/dolton/my-team`.
 #
@@ -25,6 +25,9 @@ case "$(uname -m)" in
   x86_64 | amd64) arch=x86_64 ;;
   *) die "no release for $(uname -m): build it from the code (see the README)" ;;
 esac
+if [ "$os" = apple-darwin ] && [ "$arch" = x86_64 ]; then
+  die "no release for a Mac with an Intel chip: the search model of Dolton (ONNX Runtime) has no build for it"
+fi
 name="dolton-$arch-$os.tar.gz"
 if [ -n "${DOLTON_DOWNLOAD:-}" ]; then
   base=$DOLTON_DOWNLOAD

@@ -25,7 +25,8 @@ Ask your person: "Is Dolton for you alone on this computer, or for a team?"
 
 ## A. For one person, on this computer
 
-1. Install the program (macOS or Linux; it asks for no password and changes no setting):
+1. Install the program (macOS on Apple silicon, or Linux; it asks for no password and
+   changes no setting):
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/dolton-hq/dolton/main/install.sh | sh
