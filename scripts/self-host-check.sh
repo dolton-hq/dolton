@@ -1,5 +1,5 @@
 #!/bin/sh
-# The whole start of a team on a server of its own, as docs/self-host.md gives it, on this
+# The whole start of a team on a server of its own, as docs/team/host-for-a-team.md gives it, on this
 # computer: the team starts, the owner signs in with the one-time link, the page opens in
 # a browser, an agent is connected and calls the team, a second person joins as a member,
 # the data stays after a stop and a start, and the team answers over HTTPS.
@@ -139,7 +139,7 @@ if [ "${DOLTON_CHECK_UPGRADE:-0}" = 1 ]; then
   curl -s -b "$work/ana" "$url/_frame/team" | grep -q '"owner":true' || fail "the sign-in of the owner is gone after the later version"
 fi
 
-echo "5b. a copy of the data, and the way back (the commands of docs/self-host.md)"
+echo "5b. a copy of the data, and the way back (the commands of docs/team/keep-the-data.md)"
 copy="$work/copy"; mkdir -p "$copy"
 vol=${COMPOSE_PROJECT_NAME}
 host down >/dev/null 2>&1

@@ -102,7 +102,7 @@ It takes the images of the latest release, starts the team with HTTPS for that n
 gets the certificate by itself), and prints a one-time link for the owner. Each
 person signs in with a link of their own and connects their own agents. With no domain,
 leave `--domain` out and put the server in a private network such as Tailscale. The full
-steps, the copies of the data and the upgrade are in [docs/self-host.md](docs/self-host.md).
+steps, the copies of the data and the upgrade are in [docs/team](docs/team/host-for-a-team.md).
 
 ## How it works
 

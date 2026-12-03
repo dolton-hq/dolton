@@ -102,7 +102,7 @@ in four containers on it, with HTTPS that it sets up by itself.
 7. **Connect yourself.** Read `https://<the name>/prompt.md` and follow it.
 
 8. **Copies of the data.** Ask your person if you may add a daily copy. The commands are
-   in `docs/self-host.md`, part "Keep the data".
+   in `docs/team/keep-the-data.md`.
 
 9. **Tell your person**: the address of the team, who has a link, that each person
    connects their own agents with the **+** beside **Agents** on the page, and how to
