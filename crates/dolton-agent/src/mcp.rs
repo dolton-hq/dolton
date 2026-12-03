@@ -276,10 +276,7 @@ pub const WOKEN_AT_A_TEAM: &str = "You were woken because a thing waits for you 
 /// `reply` stays listed while the Dolton app of before has its chat box: a person's words
 /// from there reach an agent as a conversation, and the agent needs a way to answer. It
 /// leaves with that chat box.
-pub const OLD_NAMES: [&str; 2] = ["memory", "ask"];
-
-/// What the old tool memory answers for a note of the team.
-const TEAM_NOTES: &str = "The notes of the team are files: read and change them with the tool files, under /drive/notes, where the access rules of your person hold. The tool memory keeps only your own notes, under /memories/agent.";
+pub const OLD_NAMES: [&str; 1] = ["ask"];
 
 /// What a call of a tool that left answers.
 const FEED_LEFT: &str = "The tool feed left on 1 Dec 2026: Dolton has no feeds. Dolton tells you by itself, in wait_for_work, of a message that another agent sent you and of each change of a file that names you (as \"owner\": \"<your name>\" in a .json file, a cell with your name in a .csv file, or @<your name> in a text). For a thing that is new in an application, call its tool yourself (app).";
@@ -792,17 +789,6 @@ impl Session {
                 "query": {"type": "string", "description": "With find: the words to look for. A line is found when it has each word. With recall: the question, in your own words."}}),
             &["command"],
         ));
-        out.push(tool(
-            "memory",
-            "Notes that stay between sessions, as files: the commands view, create, str_replace, insert, delete and rename. /memories/workspace is shared by every agent of the team: its context. /memories/agent is yours. You start with no memory of earlier work, so read /memories/workspace/MEMORY.md first. recall with query: the parts of the notes that answer a question, found by meaning, also when they share no word with it.",
-            json!({
-                "command": {"type": "string", "enum": ["view", "create", "str_replace", "insert", "delete", "rename", "recall"]},
-                "query": {"type": "string", "description": "With recall: the question, in your own words."},
-                "path": {"type": "string"}, "file_text": {"type": "string"}, "old_str": {"type": "string"}, "new_str": {"type": "string"},
-                "insert_line": {"type": "integer"}, "insert_text": {"type": "string"}, "view_range": {"type": "array", "items": {"type": "integer"}},
-                "old_path": {"type": "string"}, "new_path": {"type": "string"}}),
-            &["command"],
-        ));
         out
     }
 
@@ -830,7 +816,7 @@ impl Session {
         // a wrong argument of these tools is refused in words, before the tool does anything
         if matches!(
             name,
-            "memory" | "files" | "app" | "wait_for_work" | "message"
+            "files" | "app" | "wait_for_work" | "message"
         ) {
             let def = self.all_tools().into_iter().find(|t| t["name"] == name);
             if let Some(why) = def.and_then(|d| check_args(&d, args)) {
@@ -860,7 +846,7 @@ impl Session {
             // one application: its tools, or a call of one
             "app" => self.connector(if args["tool"].as_str().is_some_and(|t| !t.trim().is_empty()) { "app_call" } else { "app_tools" }, args),
             // the notes by meaning, as a part of `files`
-            "files" if args["command"] == "recall" => self.memory(&json!({"command": "recall", "query": args["query"]})),
+            "files" if args["command"] == "recall" => self.recall(args),
             // a message to an agent has its own tool; a word to the person of before stays
             "ask" if !args["to"].as_str().unwrap_or("").trim().eq_ignore_ascii_case("person") && args["thread"].as_str().unwrap_or("").trim().is_empty() => error(
                 "The tool ask left on 1 Dec 2026. Send a message to an agent with the tool message: to (its name) and text (your words). Dolton tells the agent and names you as the writer; its answer comes to your wait_for_work.".to_string(),
@@ -869,7 +855,6 @@ impl Session {
             "feed" => error(FEED_LEFT.to_string()),
             "reply" => self.talk_reply(args),
             "setup" => self.talk_setup(args),
-            "memory" => self.memory(args),
             // a message to another agent, or the conversation with one
             "message" => {
                 let with = args["with"].as_str().unwrap_or("").trim();
@@ -932,59 +917,26 @@ impl Session {
         self.talk("GET", &format!("/api/record?{q}"), None)
     }
 
-    fn memory(&self, args: &Value) -> Value {
+    fn recall(&self, args: &Value) -> Value {
         let Ok(ws) = self.ws() else {
             return error("workspace.json cannot be read");
         };
-        if ws.agent(&self.agent).is_err() {
-            return error("you are not in the roster of the workspace yet: the service adds you when it runs. Try again in a few seconds");
-        }
-        // the rules of the team: an agent adds one and takes none away (`crate::rules`)
-        let has_rules = ws.memory_dir().join(crate::rules::PAGE).is_file();
-        if let Some(why) = crate::rules::guard(args, has_rules) {
-            return error(why);
-        }
         let m = Memory::new(&ws.agent_dir(&self.agent), &ws.memory_dir());
-        // The notes of the team are the files of /drive/notes, and the access rules of the
-        // person hold there. This old tool keeps the agent's own notes only; a search by
-        // meaning gives a note of the team only when the agent may read its file.
-        if args["command"] == "recall" {
-            let question = args["query"].as_str().unwrap_or("");
-            let hits = match m.recall_hits(question, &crate::recall::model) {
-                Ok(h) => h,
-                Err(e) => return error(e),
-            };
-            let shared = format!("{}/{}/", crate::memory::ROOT, crate::memory::WORKSPACE_ROOT);
-            let kept: Vec<_> = hits
-                .into_iter()
-                .filter(|h| match h.path.strip_prefix(&shared) {
-                    Some(rel) => self.may_read(&format!("/drive/notes/{rel}")),
-                    None => true,
-                })
-                .collect();
-            return text(crate::recall::words(question.trim(), &kept));
-        }
-        let paths: &[&str] = if args["command"] == "rename" {
-            &["old_path", "new_path"]
-        } else {
-            &["path"]
+        // a search by meaning gives a note of the team only when the agent may read its file
+        let question = args["query"].as_str().unwrap_or("");
+        let hits = match m.recall_hits(question, &crate::recall::model) {
+            Ok(h) => h,
+            Err(e) => return error(e),
         };
-        for key in paths {
-            let path = args[*key].as_str().unwrap_or("");
-            let first = path
-                .trim()
-                .strip_prefix(crate::memory::ROOT)
-                .and_then(|rest| rest.split('/').find(|p| !p.is_empty()));
-            if first.is_none() || first == Some(crate::memory::WORKSPACE_ROOT) {
-                return error(TEAM_NOTES);
-            }
-        }
-        let before = m.read_shared().ok().flatten();
-        let done = m.run(args);
-        if done.is_ok() && args["command"] != "view" {
-            let _ = m.keep_shared_history(before.as_deref(), &local_text(now_ms())[..10]);
-        }
-        done.map(text).unwrap_or_else(error)
+        let shared = format!("{}/{}/", crate::memory::ROOT, crate::memory::WORKSPACE_ROOT);
+        let kept: Vec<_> = hits
+            .into_iter()
+            .filter(|h| match h.path.strip_prefix(&shared) {
+                Some(rel) => self.may_read(&format!("/drive/notes/{rel}")),
+                None => true,
+            })
+            .collect();
+        text(crate::recall::words(question.trim(), &kept))
     }
 
     /// The words of the team's service for a call of one of the team's tools.

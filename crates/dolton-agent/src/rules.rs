@@ -14,13 +14,10 @@
 //! request, a rented harness at its start. An agent adds a rule on the word of its person.
 //! No agent changes or removes one: a rule that a worker could take away is no rule.
 
-use serde_json::Value;
 use std::path::Path;
 
 /// The page of the shared notes that holds the rules.
 pub const PAGE: &str = "rules.md";
-const PATH: &str = "/memories/workspace/rules.md";
-
 /// One rule: never this tool (in this application, or in any), and why.
 #[derive(Debug, PartialEq)]
 pub struct Rule {
@@ -88,20 +85,6 @@ pub fn words(dir: &Path) -> Option<String> {
     })
 }
 
-/// A change of the rules page by an agent: an agent adds a rule, and it does not change or
-/// remove one. Gives the words of the refusal; none: the change goes on.
-pub fn guard(args: &Value, exists: bool) -> Option<&'static str> {
-    let on_rules = |key: &str| args[key].as_str().is_some_and(|p| p.trim() == PATH);
-    let command = args["command"].as_str().unwrap_or("");
-    let refused = match command {
-        "create" => on_rules("path") && exists,
-        "str_replace" | "delete" => on_rules("path"),
-        "rename" => on_rules("old_path") || on_rules("new_path"),
-        _ => false,
-    };
-    refused.then_some("The rules of the team only grow by an agent: add a line with the command insert. A rule is changed or removed by a person only, so that no worker takes away a rule that holds for it.")
-}
-
 /// The page of what the team learned about its work, in the notes of the team.
 pub const LEARNINGS: &str = "learnings.md";
 /// The line of the start text that says how the page is kept.
@@ -127,7 +110,6 @@ pub fn start_learnings(dir: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn a_rule_is_one_line_with_its_tool_its_application_and_its_reason() {
@@ -181,26 +163,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_agent_adds_a_rule_and_takes_none_away() {
-        let rules = "/memories/workspace/rules.md";
-        assert!(guard(&json!({"command": "create", "path": rules}), false).is_none());
-        assert!(guard(&json!({"command": "insert", "path": rules}), true).is_none());
-        assert!(guard(&json!({"command": "view", "path": rules}), true).is_none());
-        assert!(guard(&json!({"command": "create", "path": rules}), true).is_some());
-        assert!(guard(&json!({"command": "str_replace", "path": rules}), true).is_some());
-        assert!(guard(&json!({"command": "delete", "path": rules}), true).is_some());
-        assert!(guard(&json!({"command": "rename", "old_path": rules, "new_path": "/memories/workspace/x.md"}), true).is_some());
-        assert!(guard(
-            &json!({"command": "rename", "old_path": "/memories/agent/x.md", "new_path": rules}),
-            true
-        )
-        .is_some());
-        // any other page is free
-        assert!(guard(
-            &json!({"command": "delete", "path": "/memories/workspace/prices.md"}),
-            true
-        )
-        .is_none());
-    }
 }

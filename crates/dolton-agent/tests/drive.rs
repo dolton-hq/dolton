@@ -744,28 +744,9 @@ fn the_old_memory_tool_does_not_pass_the_rules_of_the_notes() {
     let (said, refused) =
         sales.files(json!({"command": "read", "path": "/drive/notes/finance/payroll.md"}));
     assert!(refused && !said.contains("9000"), "{said}");
-    // the old tool memory, hidden but still callable, keeps the agent's own notes only
-    for args in [
-        json!({"command": "view", "path": "/memories/workspace/finance/payroll.md"}),
-        json!({"command": "view", "path": "/memories//workspace/finance/payroll.md"}),
-        json!({"command": "view", "path": "/memories"}),
-        json!({"command": "view"}),
-        json!({"command": "str_replace", "path": "/memories/workspace/finance/payroll.md", "old_str": "9000", "new_str": "1"}),
-        json!({"command": "delete", "path": "/memories/workspace/finance/payroll.md"}),
-        json!({"command": "rename", "old_path": "/memories/workspace/finance/payroll.md", "new_path": "/memories/agent/mine.md"}),
-    ] {
-        let (said, refused) = call(&sales, "memory", args.clone());
-        assert!(
-            refused && said.contains("under /drive/notes") && !said.contains("9000"),
-            "{args}: {said}"
-        );
-    }
-    let (said, refused) = call(
-        &sales,
-        "memory",
-        json!({"command": "create", "path": "/memories/agent/todo.md", "file_text": "my own note"}),
-    );
-    assert!(!refused, "{said}");
+    // the old tool memory is gone: a call of it is refused, and nothing is read
+    let (said, refused) = call(&sales, "memory", json!({"command": "view", "path": "/memories/workspace/finance/payroll.md"}));
+    assert!(refused && !said.contains("9000"), "{said}");
     // the note of the team is as it was
     let (said, _) = crate_person_read(&base, "/drive/notes/finance/payroll.md");
     assert!(said.contains("The salary of Ana is 9000."), "{said}");
