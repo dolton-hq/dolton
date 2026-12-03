@@ -246,7 +246,9 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const when = (ms) => { if (!ms) return ""; const d = new Date(ms); const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
 const size = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
 const main = document.getElementById("main");
-const show = (html) => { main.innerHTML = html; };
+// the same words again change nothing on the screen: a part that reads itself again does not flicker
+let shown = null;
+const show = (html) => { if (html === shown) return; shown = html; main.innerHTML = html; };
 const fail = (e) => { main.insertAdjacentHTML("beforeend", '<p class="err">' + esc(e.message) + "</p>"); };
 const q = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
 const by = (id) => document.getElementById(id);
@@ -865,6 +867,18 @@ document.querySelectorAll("nav a").forEach((a) => a.onclick = () => { if (locati
 // the plus of the side bar: the row that brings an agent in
 by("rail-plus").onclick = () => { state.connect = true; if (location.hash === "#agents") route(); else location.hash = "#agents"; };
 window.addEventListener("hashchange", route);
+// the work of the agents shows as it happens: these parts read themselves again each 2 seconds,
+// when the person looks at the page and types nothing in it
+let reading = false;
+setInterval(async () => {
+  const part = location.hash.slice(1).split("&")[0].split("/")[0];
+  if (document.hidden || reading || state.connect || !["activity", "files", "agents"].includes(part)) return;
+  const at = document.activeElement;
+  if (at && main.contains(at) && /^(INPUT|SELECT|TEXTAREA)$/.test(at.tagName)) return;
+  reading = true;
+  try { await pages[part](); attentionNow().then(rail); } catch (e) { /* the next look tries again */ }
+  reading = false;
+}, 2000);
 api("/api/workspace").then((ws) => {
   by("team").textContent = ws.name; by("ws-tile").textContent = (ws.name || "?")[0]; by("person").textContent = ws.personName || ws.person_name || ws.person || "";
   document.title = ws.name + " · Dolton";

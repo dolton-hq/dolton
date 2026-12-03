@@ -935,8 +935,7 @@ async fn shared_file(gw: &Arc<Gateway>, req: Request, browser: bool) -> Response
 }
 
 /// The team of the address of an application's page (`/apps/<team>/<app>/t/<token>/…`),
-/// or of its entry for another device of a person (`/apps/<team>/<app>/device`), when
-/// the path is one.
+/// when the path is one.
 pub fn app_page_team(path: &str) -> Option<String> {
     let mut parts = path.strip_prefix("/apps/")?.split('/');
     let team = parts.next()?;
@@ -946,18 +945,9 @@ pub fn app_page_team(path: &str) -> Option<String> {
             && s.bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     };
-    let page = match (kind, token) {
-        ("t", Some(token)) => !token.is_empty(),
-        (DEVICE_ENTRY, None) => true,
-        _ => false,
-    };
+    let page = kind == "t" && token.is_some_and(|t| !t.is_empty());
     (ok(team) && page).then(|| team.to_string())
 }
-
-/// The last part of the address where a browser of a person gets or shows its pass for
-/// one application, and the cookie that holds the pass. The team's machine checks it.
-const DEVICE_ENTRY: &str = "device";
-const DEVICE_COOKIE: &str = "dolton_device";
 
 /// The most of the body of a request of an application's page.
 const APP_BODY_MAX: usize = 9 << 20;
@@ -978,37 +968,10 @@ async fn app_page(gw: &Arc<Gateway>, req: Request, team: String, browser: bool) 
             );
         }
     };
-    // `/apps/<team>/<app>/device` and no other address: a file of a page can have that name
-    let entry = req.uri().path().split('/').nth(4) == Some(DEVICE_ENTRY);
-    if entry && !matches!(*req.method(), Method::GET | Method::HEAD) {
-        // a browser gives the code of a link: only from the page at this address
-        let host = header_str(req.headers(), "host").unwrap_or("");
-        let origin = header_str(req.headers(), "origin");
-        if origin.is_some_and(|o| o.split_once("://").map(|(_, h)| h) != Some(host)) {
-            return say(
-                StatusCode::FORBIDDEN,
-                "other_origin",
-                "This request comes from another site.",
-                browser,
-            );
-        }
-    }
     let (mut parts, body) = req.into_parts();
-    // a page carries no cookie; the entry of a person's device carries its own pass only
-    let pass = parts
-        .headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .map(str::trim)
-        .find(|c| entry && c.split('=').next() == Some(DEVICE_COOKIE))
-        .and_then(|c| HeaderValue::from_str(c).ok());
+    // a page carries no cookie
     for name in HOP.iter().chain(STRIP.iter()).chain([&"cookie"]) {
         parts.headers.remove(*name);
-    }
-    if let Some(pass) = pass {
-        parts.headers.insert(header::COOKIE, pass);
     }
     let Ok(bytes) = axum::body::to_bytes(body, APP_BODY_MAX).await else {
         return say(

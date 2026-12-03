@@ -1238,65 +1238,6 @@ async fn the_engine_files_of_a_sandboxed_frame_pass_with_no_identity_and_nothing
 }
 
 #[tokio::test]
-async fn the_entry_of_another_device_reaches_the_team_with_its_own_cookie_and_from_its_own_page() {
-    let Some(s) = setup().await else { return };
-    let entry = format!("{}/apps/acme/board/device", s.gw);
-    // a browser with no session of the door: the team's machine checks the pass of the
-    // device, and gets that cookie and no other one
-    let r = s
-        .http
-        .get(&entry)
-        .header("cookie", "theme=dark; dolton_device=d1.secret; other=1")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r.status(), 200);
-    let v: Value = r.json().await.unwrap();
-    assert_eq!(
-        (v["entry"].as_str(), v["cookie"].as_str()),
-        (
-            Some("/apps/acme/board/device"),
-            Some("dolton_device=d1.secret")
-        ),
-        "{v}"
-    );
-    // the page of an application still carries no cookie, also for a file of that name
-    let r = s
-        .http
-        .get(format!("{}/apps/acme/board/t/token/device", s.gw))
-        .header("cookie", "dolton_device=d1.secret")
-        .send()
-        .await
-        .unwrap();
-    let v: Value = r.json().await.unwrap();
-    assert_eq!(v["cookie"], "", "{v}");
-    let host = s.gw.trim_start_matches("http://").to_string();
-    for (origin, status) in [
-        (format!("http://{host}"), 200),
-        ("https://evil.example".to_string(), 403),
-    ] {
-        let r = s
-            .http
-            .post(&entry)
-            .header("origin", &origin)
-            .body("a-code")
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(r.status(), status, "{origin}");
-    }
-    // nothing else under /apps passes with no identity
-    for path in [
-        "/apps/acme/board/devices",
-        "/apps/acme/board/device/x",
-        "/apps/acme/device",
-    ] {
-        let r = s.http.get(format!("{}{path}", s.gw)).send().await.unwrap();
-        assert_eq!(r.status(), 401, "{path}");
-    }
-}
-
-#[tokio::test]
 async fn an_app_swaps_a_code_for_a_person_token_it_sends_as_bearer() {
     let Some(s) = setup().await else { return };
     let code = frame::person_link(&s.db, "acme", "yara", 10).await.unwrap();
