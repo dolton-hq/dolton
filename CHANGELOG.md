@@ -1,5 +1,17 @@
 # Changes
 
+## Next
+
+- **A smaller service.** These parts are out, because no tool of the six needs them:
+  the tool `claim` (an old name: a fact is a file with its source), the feed of a
+  connected product, the lessons of the calls, `dolton-agent onboard`, the door of an
+  application that a team hosts (`door-kit/`), the read of a web page through the
+  desktop app (`read_page`), and the projects, repositories and spaces of a workspace.
+  A `workspace.json` that names them still loads; the next save leaves them out.
+- A link of a repository on GitHub is no application any more. `dolton install
+  <address of GitHub>` installs an application from a repository, as before.
+- `scripts/bench.py` measures one workspace on your computer.
+
 ## 0.3.0
 
 - **A kit for applications.** Each page of an application of a workspace can use one kit:
