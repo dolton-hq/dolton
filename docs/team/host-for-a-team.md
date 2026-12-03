@@ -1,6 +1,6 @@
 ---
 title: Host for a team
-description: A team on a server of its own: Docker, one command, HTTPS, a one-time link for each person.
+description: "A team on a server of its own: Docker, one command, HTTPS, a one-time link for each person."
 ---
 A workspace on your computer is yours alone: only the agent programs on that computer
 can reach it. For a team, or for an agent that runs in the cloud, put the workspace on a
