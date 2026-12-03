@@ -57,7 +57,8 @@ part_repo() {
   [ "$(grep -m1 '^## ' "$here/CHANGELOG.md")" = "## $version" ] || not "CHANGELOG.md starts with $(grep -m1 '^## ' "$here/CHANGELOG.md"), and the code is $version"
   # each link of a page to a file of the project, and each path that a page, a script or
   # a workflow names
-  (cd "$here" && git ls-files '*.md' '*.sh' '*.yml' '*.mjs' 'install.sh') > "$work/texts"
+  # (not this file: it holds the patterns of the search, which are no paths)
+  (cd "$here" && git ls-files '*.md' '*.sh' '*.yml' '*.mjs' 'install.sh' | grep -v '^scripts/launch-check.sh$') > "$work/texts"
   bad=""
   while read -r f; do
     for l in $(grep -o '\]([^)#: ]*[)#]' "$here/$f" 2>/dev/null | sed 's/^](//; s/[)#]$//'); do
