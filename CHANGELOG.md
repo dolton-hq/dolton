@@ -1,5 +1,19 @@
 # Changes
 
+## 0.2.3
+
+- **A later version, on a computer.** `dolton update` takes the latest release in the
+  place of the program: the same download and the same check of the sum as the install.
+  With a folder (`dolton update ~/dolton/my-team`) the workspace starts again with the
+  new program, at the same address, and its data stay.
+- **Your agent tells you.** The workspace asks GitHub one time a day which release is the
+  latest. When a newer one is out, the next agent that starts a session asks its person,
+  one time a day at most, and runs the update on a yes. The question to GitHub carries
+  nothing of you or of your work. To turn it off: **Settings**, **Version**, or
+  `DOLTON_UPDATE_CHECK=off`. A team on a server does not ask: the person who runs the
+  server takes a new version there.
+- **Settings** shows the version of the workspace.
+
 ## 0.2.2
 
 - `dolton open` prints the address of the page of the workspace (`The page: .../home`),

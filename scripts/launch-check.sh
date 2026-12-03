@@ -198,6 +198,30 @@ part_one() {
   d alpha files read /drive/team/plan.md > "$work/r2.txt" 2>&1
   says "the file is there after a stop and a start" "the fault that beta found" "$work/r2.txt"
   HOME="$home" "$bin" stop "$folder" >/dev/null 2>&1; stop_one=""
+
+  # a later version: the program asks GitHub which release is the latest
+  HOME="$home" "$bin" update > "$work/up.txt" 2>&1
+  says "dolton update finds no release that is newer than this program" "is the newest version" "$work/up.txt"
+  if [ "$release" = 1 ]; then
+    # the release before the latest one takes the latest one, as the agent of a person does
+    # it: the program is new, the workspace starts again, and its file is there
+    prev=$(curl -s -m 20 "https://api.github.com/repos/$repo/releases?per_page=5" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | sed -n 2p)
+    old="$work/old"; mkdir -p "$old"; ob="$old/.local/bin/dolton"
+    if [ -n "$prev" ] && (cd "$work" && HOME="$old" DOLTON_VERSION="$prev" sh "$here/install.sh") > "$work/old-install.txt" 2>&1 && "$ob" --help 2>/dev/null | grep -q "dolton update"; then
+      HOME="$old" "$ob" open "$old/team" > "$work/old-open.txt" 2>&1
+      oaddr=$(grep -o 'http://127.0.0.1:[0-9]*' "$work/old-open.txt" | head -1)
+      stop_one="HOME='$old' '$ob' stop '$old/team'"
+      HOME="$old" "$ob" --url "$oaddr/mcp?agent=alpha" --agent alpha files write /drive/team/kept.md text="Written before the update." > "$work/old-w.txt" 2>&1
+      HOME="$old" "$ob" update "$old/team" > "$work/old-up.txt" 2>&1
+      "$ob" --version > "$work/old-v.txt" 2>&1
+      says "dolton update takes the release $prev to $want" "$want" "$work/old-v.txt"
+      HOME="$old" "$ob" --url "$oaddr/mcp?agent=alpha" --agent alpha files read /drive/team/kept.md > "$work/old-r.txt" 2>&1
+      says "after the update the workspace runs at the same address, with its file" "Written before the update." "$work/old-r.txt"
+      HOME="$old" "$ob" stop "$old/team" >/dev/null 2>&1; stop_one=""
+    else
+      skip "the update from the release before ($prev): that release has no command update"
+    fi
+  fi
 }
 
 part_team() {

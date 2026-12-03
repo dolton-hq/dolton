@@ -573,6 +573,9 @@ const pages = {
     const spans = [[30, "30 days"], [90, "90 days"], [365, "1 year"], [0, "for ever"]];
     if (!spans.some((d) => d[0] === days)) spans.unshift([days, days + " days"]);
     html += "<h3>Messages between agents</h3><div class='row'><label>Kept <select id='msg-days'>" + spans.map((d) => "<option value='" + d[0] + "'" + (d[0] === days ? " selected" : "") + ">" + d[1] + "</option>").join("") + "</select></label><span class='soft' id='msg-said'></span></div>";
+    // a workspace on a computer: its version, and if it looks for a newer one
+    const upd = ws.updates;
+    if (!h && upd) html += "<h3>Version</h3><div class='row'><span class='mono'>" + esc(ws.version || "") + "</span><label>A new version is <select id='upd-look'><option value='1'" + (upd.look ? " selected" : "") + ">looked for each day</option><option value='0'" + (upd.look ? "" : " selected") + ">not looked for</option></select></label><span class='soft' id='upd-said'>" + (upd.latest ? esc(upd.latest) + " is out" : "") + "</span></div>";
     let teams = [];
     if (h) {
       teams = (await call("/_frame/teams").catch(() => ({ teams: [] }))).teams;
@@ -604,6 +607,12 @@ const pages = {
       try {
         if (h) await call("/_frame/home/workspaces/" + encodeURIComponent(h.id) + "/name", { name }); else await api("/api/workspace/name", { name });
         by("ws-said").textContent = "Saved."; by("team").textContent = name; by("ws-tile").textContent = name[0]; document.title = name + " · Dolton";
+      } catch (e) { fail(e); }
+    };
+    if (by("upd-look")) by("upd-look").onchange = async () => {
+      try {
+        const v = await api("/api/workspace/updates", { look: by("upd-look").value === "1" });
+        by("upd-said").textContent = v.latest ? v.latest + " is out" : "Saved.";
       } catch (e) { fail(e); }
     };
     let kept = days;

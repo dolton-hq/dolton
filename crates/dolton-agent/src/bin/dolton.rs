@@ -706,6 +706,7 @@ const USAGE: &str = "dolton: the workspace of your firm at the command line.
 
   dolton open <folder>                     start a workspace on this computer (made when the folder is none), and print its address
   dolton stop [<folder>]                   stop it
+  dolton update [<folder>]                 take the latest release of Dolton; with a folder, its workspace starts again with it
   dolton run --help                        the other commands that run a workspace: run, team, check, onboard, copies, restore, pass
 
   dolton whoami                            who you are here, and what you reach

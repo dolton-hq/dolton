@@ -75,7 +75,8 @@ for example `http://127.0.0.1:7790/home`. Open that address in your browser. Pre
 beside **Agents**, copy the prompt, and give it to your agent. The agent connects itself.
 
 A workspace on your computer has no sign-in and listens on `127.0.0.1` only. It is for
-you and the programs on this computer. More in the docs:
+you and the programs on this computer. When a new version is out, your agent asks you,
+and `dolton update` takes it. More in the docs:
 [On your computer](https://www.usedolton.com/docs/start/on-your-computer/) and
 [Connect an agent](https://www.usedolton.com/docs/start/connect-an-agent/).
 

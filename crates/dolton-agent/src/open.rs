@@ -213,6 +213,9 @@ pub fn run(folder: &Path) -> Result<()> {
     println!("The service: {}", o.url);
     // (the line for a person: the address that a browser opens)
     println!("The page: {}/home", o.url);
+    if let Some(line) = crate::update::line_for_open(&o.dir) {
+        println!("{line}");
+    }
     Ok(())
 }
 

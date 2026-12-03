@@ -633,6 +633,13 @@ impl Session {
                 .or_else(|| service.clone())
                 .unwrap_or_default(),
         )));
+        // a newer release of Dolton is out: the agent asks its person, one time a day. Not
+        // in a run that a wake started (no person is there), nor for the command line
+        // `dolton` (its program reads as "Dolton Cli")
+        if !self.woken.load(Ordering::SeqCst) && self.ident.program.as_deref() != Some("Dolton Cli")
+        {
+            add(crate::update::words_for_agent(&self.dir));
+        }
         // a new team: its first agent starts the context, so the person writes no brief
         add(crate::talk::new_team_words(&self.dir));
         // the applications of the team: where its work is done

@@ -77,5 +77,6 @@ pub mod service;
 pub mod signin;
 pub mod talk;
 pub mod trash;
+pub mod update;
 /// Applications as views: the move of an application's records into objects, and its page.
 pub mod workspace;

@@ -21,7 +21,7 @@ extern "C" fn on_signal(_: libc::c_int) {
 /// The first words of the commands that run a workspace. Each other word is a command
 /// of an agent (`src/bin/dolton.rs`).
 pub const SERVICE: &[&str] = &[
-    "run", "open", "stop", "team", "check", "onboard", "copies", "restore", "pass",
+    "run", "open", "stop", "update", "team", "check", "onboard", "copies", "restore", "pass",
 ];
 
 #[derive(Parser)]
@@ -121,6 +121,10 @@ enum Cmd {
     },
     /// Stop the service of a team (the current folder by default)
     Stop { folder: Option<PathBuf> },
+    /// Take the latest release of Dolton in the place of this program: the same download
+    /// and the same check of the sum as install.sh. With a folder, the workspace in it
+    /// starts again with the new program; its data stay
+    Update { folder: Option<PathBuf> },
     /// The days that a workspace on this computer has a copy of
     Copies {
         /// The folder of the workspace
@@ -251,6 +255,12 @@ fn serve(
             tracing::warn!("old messages could not be removed: {e:#}");
         }
         std::thread::sleep(service::PURGE_EVERY);
+    });
+    // at the start and each day: is a newer release of Dolton out (`update`)
+    let home = workspace.clone();
+    std::thread::spawn(move || loop {
+        crate::update::look(&home);
+        std::thread::sleep(crate::update::LOOK_EVERY);
     });
     service::run(&workspace, &trash, &stop);
     Ok(())
@@ -414,6 +424,7 @@ where
             Ok(())
         }
         Cmd::Stop { folder } => crate::open::stop(folder).map(|_| ()),
+        Cmd::Update { folder } => crate::update::run(folder),
         Cmd::Copies { folder } => crate::open::copies(&folder),
         Cmd::Restore { folder, day } => crate::open::restore(&folder, day.as_deref()),
     }

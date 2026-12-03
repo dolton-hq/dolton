@@ -281,6 +281,10 @@ pub struct Workspace {
     /// is not the default.
     #[serde(default, skip_serializing_if = "MessagesSettings::is_default")]
     pub messages: MessagesSettings,
+    /// If the service looks for a new version of Dolton. Written to the file only when
+    /// it is not the default.
+    #[serde(default, skip_serializing_if = "UpdateSettings::is_default")]
+    pub updates: UpdateSettings,
     /// The inbox of the agents: how long a session holds the items it took
     /// (`crate::inbox`). Written to the file only when it is not the default.
     #[serde(
@@ -393,6 +397,31 @@ impl Default for TrashSettings {
 impl TrashSettings {
     pub fn is_default(&self) -> bool {
         *self == TrashSettings::default()
+    }
+}
+
+/// A new version of Dolton: `{"look": true}`.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct UpdateSettings {
+    /// The service of a workspace on a computer asks GitHub one time a day which release
+    /// is the latest, and an agent tells its person of a newer one (`update`).
+    #[serde(default = "default_true")]
+    pub look: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for UpdateSettings {
+    fn default() -> UpdateSettings {
+        UpdateSettings { look: true }
+    }
+}
+
+impl UpdateSettings {
+    pub fn is_default(&self) -> bool {
+        *self == UpdateSettings::default()
     }
 }
 

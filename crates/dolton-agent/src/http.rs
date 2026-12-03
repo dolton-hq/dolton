@@ -805,6 +805,34 @@ async fn post_workspace_messages(
     }
 }
 
+/// `POST /api/workspace/updates` `{"look": false}`: a person sets if the workspace looks
+/// for a new version of Dolton (one question a day to GitHub). Only for a workspace on a
+/// computer: the person who runs the server of a team takes a new version there.
+async fn post_workspace_updates(State(h): State<Http>, Json(body): Json<Value>) -> Response {
+    let run = blocking(move || {
+        if crate::hosted::get().is_some() {
+            bail!("The person who runs the server of this team takes a new version there.");
+        }
+        let Some(look) = body["look"].as_bool() else {
+            bail!("Give look: true or false.");
+        };
+        {
+            let _guard = h.trash.lock.lock().unwrap();
+            let mut ws = h.load()?;
+            ws.updates.look = look;
+            h.save(&ws)?;
+        }
+        if look {
+            crate::update::look(&h.dir);
+        }
+        Ok(json!({"look": look, "latest": crate::update::found(&h.dir)}))
+    });
+    match run.await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
 async fn get_workspace(State(h): State<Http>, who: Pass) -> Response {
     let viewer = person_of(&h, who.as_ref().map(|w| &w.0));
     match h.load() {
@@ -819,6 +847,10 @@ async fn get_workspace(State(h): State<Http>, who: Pass) -> Response {
             } else {
                 // a session finds the service of its folder by this (`mcp::service_url`)
                 v["dir"] = json!(h.dir.display().to_string());
+                // the version of this program, and a newer release when one is out
+                v["version"] = json!(crate::update::current());
+                v["updates"] =
+                    json!({"look": ws.updates.look, "latest": crate::update::found(&h.dir)});
             }
             // the person who reads (a teammate, through the public port), and the owner:
             // whom an agent's question with no addressee goes to
@@ -3730,6 +3762,7 @@ pub fn router(h: Http) -> Router {
             "/api/workspace/messages",
             get(get_workspace_messages).post(post_workspace_messages),
         )
+        .route("/api/workspace/updates", post(post_workspace_updates))
         // the agents of the team
         .route("/api/agents", post(post_agent))
         .route("/api/agents/{name}", delete(delete_agent))
