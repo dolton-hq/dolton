@@ -118,6 +118,8 @@ no domain, leave `--domain` out and put the server in a private network such as
 Tailscale. The full steps, the copies of the data and the upgrade are in the docs:
 [Host for a team](https://www.usedolton.com/docs/team/host-for-a-team/).
 
+Do you want us to host Dolton for your team? [Tell us](https://github.com/dolton-hq/dolton/discussions/12).
+
 ## Status
 
 This is an early version. Before you use it for real work, read the
