@@ -213,6 +213,67 @@ fn a_person_makes_an_application_and_its_page_is_served_closed_in() {
 }
 
 #[test]
+fn a_page_of_one_application_reads_the_records_of_another_and_a_guest_does_not() {
+    let (_dir, base, h) = team();
+    let make = |name: &str| -> String {
+        post(&format!("{base}/api/applications"), json!({"make": name}))["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (deals, room) = (make("Deals"), make("Control Room"));
+    dolton_agent::inapp::call(
+        &h,
+        &deals,
+        "sales",
+        "put_record",
+        &json!({"collection": "deals", "key": "d1", "value": {"name": "Northwind", "value": 48000}}),
+    )
+    .unwrap();
+    // the page of Control Room, as a person of the team opens it
+    let open: Value = ureq::get(&format!("{base}/api/applications/{room}/page"))
+        .call()
+        .unwrap()
+        .into_json()
+        .unwrap();
+    let page = format!("{base}{}", open["url"].as_str().unwrap());
+    // its own records: none; the records of Deals, by its title and by its id
+    let own: Value = ureq::get(&format!("{page}api/records/deals")).call().unwrap().into_json().unwrap();
+    assert_eq!(own["records"], json!({}), "{own}");
+    for name in ["Deals", "deals", deals.as_str()] {
+        let got: Value = ureq::get(&format!("{page}api/records/deals?app={name}"))
+            .call()
+            .unwrap()
+            .into_json()
+            .unwrap();
+        assert_eq!(got["records"]["d1"]["value"], 48000, "{name}: {got}");
+    }
+    let changes: Value = ureq::get(&format!("{page}api/history/deals/d1?app=Deals"))
+        .call()
+        .unwrap()
+        .into_json()
+        .unwrap();
+    assert_eq!(changes["changes"][0]["by"], "sales", "{changes}");
+    // an application that is not there is refused in words
+    let no = ureq::get(&format!("{page}api/records/deals?app=Payroll")).call();
+    assert!(matches!(no, Err(ureq::Error::Status(400, _))), "{no:?}");
+    // a guest of the link of Control Room reads Control Room and nothing else
+    let on = post(
+        &format!("{base}/api/applications/{room}/share"),
+        json!({"level": "view"}),
+    );
+    let guest = format!("{base}{}", on["url"].as_str().unwrap());
+    let no = ureq::get(&format!("{guest}api/records/deals?app=Deals")).call();
+    assert!(matches!(no, Err(ureq::Error::Status(400, _))), "{no:?}");
+    // a page writes its own records only: the address of a write takes no other application
+    ureq::put(&format!("{page}api/records/deals/d1?app=Deals"))
+        .send_json(json!({"name": "changed"}))
+        .unwrap();
+    let still: Value = ureq::get(&format!("{page}api/records/deals?app=Deals")).call().unwrap().into_json().unwrap();
+    assert_eq!(still["records"]["d1"]["name"], "Northwind", "{still}");
+}
+
+#[test]
 fn a_link_for_everybody_opens_the_application_in_a_browser_and_no_more() {
     let (_dir, base, h) = team();
     let id = post(

@@ -97,7 +97,10 @@ you can; without it, give `<body>` your own layout.
 
 The page reads and writes its records at these addresses, relative to the page:
 `GET api/records/<collection>`, `PUT` and `DELETE api/records/<collection>/<key>`, and
-`GET api/history/<collection>/<key>` for the changes of one record.
+`GET api/history/<collection>/<key>` for the changes of one record. With `?app=<the title or the id
+of another application of the workspace>` the two `GET` addresses read the records of
+that application: the data are the team's, and a page can be a view of the data of
+many applications. A page writes its own records only.
 
 ## Before the people see it
 

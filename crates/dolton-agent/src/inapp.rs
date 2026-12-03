@@ -46,6 +46,7 @@ use axum::{Json, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// The folder of the applications that live in the workspace, in the team's folder.
@@ -2043,9 +2044,29 @@ fn page_bytes(h: &Http, app: &str, token: &str, path: &str) -> Result<Vec<u8>> {
 
 
 
+/// The application whose records a page reads: its own, or with `?app=<id or title>`
+/// another application that lives in the workspace. The data are the team's, and an
+/// application is a view of them: a person of the team reads each of them through any
+/// page. A guest of a link reads the one application of the link only.
+fn records_of(h: &Http, r: &Reader, app: &str, ask: &HashMap<String, String>) -> Result<String> {
+    let Some(other) = ask.get("app").map(|a| a.trim()).filter(|a| !a.is_empty()) else {
+        return Ok(app.to_string());
+    };
+    if r.guest || r.draft {
+        bail!("a link for everybody and a draft read the records of their own application only");
+    }
+    h.load()?
+        .tabs
+        .iter()
+        .find(|t| t.hosted && (t.id == other || t.title.eq_ignore_ascii_case(other)))
+        .map(|t| t.id.clone())
+        .ok_or_else(|| anyhow!("no application {other:?} lives in this workspace"))
+}
+
 async fn api_records(
     State(h): State<Http>,
     UrlPath((_team, app, token, collection)): AtMore,
+    Query(ask): Query<HashMap<String, String>>,
 ) -> Response {
     match run(move || {
         let r = who(&h, &app, &token)?;
@@ -2053,6 +2074,7 @@ async fn api_records(
             bail!("{STRANGER}");
         }
         let store = if r.draft { DRAFT_RECORDS } else { RECORDS };
+        let app = records_of(&h, &r, &app, &ask)?;
         Ok(json!({"records": records_in(&h, &app, store, &collection)?}))
     })
     .await
@@ -2124,6 +2146,7 @@ async fn api_history(
         String,
         String,
     )>,
+    Query(ask): Query<HashMap<String, String>>,
 ) -> Response {
     match run(move || {
         let r = who(&h, &app, &token)?;
@@ -2133,6 +2156,7 @@ async fn api_history(
         if r.draft || !ok_name(&collection) || !ok_name(&key) {
             return Ok(json!({"changes": []}));
         }
+        let app = records_of(&h, &r, &app, &ask)?;
         let path = format!("{}/{key}.json", collection_path(&app, &collection));
         let changes: Vec<Value> = h
             .drive
