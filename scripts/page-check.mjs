@@ -38,17 +38,24 @@ if (!chrome || typeof WebSocket === "undefined") {
 }
 
 const profile = mkdtempSync(join(tmpdir(), "dolton-page-"));
-const child = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
-  "--disable-gpu", "--window-size=1280,800", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-const end = (code) => { try { child.kill(); } catch {} setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }); } catch {} process.exit(code); }, 300); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const wsUrl = await new Promise((resolve, reject) => {
+let child = null;
+const end = (code) => { try { child?.kill(); } catch {} setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }); } catch {} process.exit(code); }, 300); };
+// Chrome with no window. It prints the address of its DevTools socket when it is ready.
+const start = () => new Promise((resolve, reject) => {
+  child = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
+    "--disable-gpu", "--window-size=1280,800", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let text = "";
-  const t = setTimeout(() => reject(new Error("Chrome did not start in 20 seconds")), 20000);
+  const t = setTimeout(() => reject(new Error("Chrome did not start in 45 seconds")), 45000);
   child.stderr.on("data", (d) => { text += d; const m = text.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); resolve(m[1]); } });
-  child.on("exit", () => reject(new Error("Chrome stopped at its start: " + text.slice(0, 300))));
-}).catch((e) => { console.error("page-check: " + e.message); end(3); });
+  child.on("exit", () => { clearTimeout(t); reject(new Error("Chrome stopped at its start: " + text.slice(0, 300))); });
+});
+// (a computer with much load can be slow to start Chrome: a second try, then no more)
+let wsUrl = "";
+for (let i = 0; i < 2 && !wsUrl; i++) {
+  wsUrl = await start().catch((e) => { console.error("page-check: " + e.message); try { child.kill(); } catch {} return ""; });
+}
+if (!wsUrl) { end(3); await sleep(2000); }
 
 const ws = new WebSocket(wsUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("no connection to Chrome")); });
