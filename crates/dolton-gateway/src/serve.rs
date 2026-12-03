@@ -1842,14 +1842,14 @@ mod tests {
             &h(&[("host", "10.0.0.5:8090"), ("x-forwarded-proto", "http")])
         ));
         assert!(!https(None, &h(&[("host", "127.0.0.1:8090")])));
-        assert!(https(None, &h(&[("host", "acme.dolton.app")])));
+        assert!(https(None, &h(&[("host", "dolton.example.com")])));
     }
 
     #[test]
     fn hosts_and_cookies_are_read_as_written() {
         assert_eq!(host_name("127.0.0.1:8090"), "127.0.0.1");
         assert_eq!(host_name("[::1]:8090"), "[::1]");
-        assert_eq!(host_name("acme.dolton.app"), "acme.dolton.app");
+        assert_eq!(host_name("dolton.example.com"), "dolton.example.com");
         let mut h = HeaderMap::new();
         h.insert(
             header::COOKIE,

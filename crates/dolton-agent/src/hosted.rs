@@ -19,7 +19,7 @@ pub struct Hosted {
     /// The team's id: the workspace id in the passes of the gateway.
     pub team: String,
     /// The address people open, with no slash at the end
-    /// (`https://acme.dolton.app`). Empty: not known to this machine.
+    /// (`https://dolton.example.com`). Empty: not known to this machine.
     pub url: String,
     /// Where this machine tells the gateway that work waits for an agent,
     /// so that the gateway can wake it; none: it does not tell.

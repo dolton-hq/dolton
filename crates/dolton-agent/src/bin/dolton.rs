@@ -27,7 +27,7 @@
 //! agent's token already, and for the tests.
 //!
 //! Where the workspace is: `--url` / `DOLTON_URL` (the address of its MCP server, as
-//! `https://acme.dolton.app/mcp`), with the agent's token in `DOLTON_AGENT`; or
+//! `https://dolton.example.com/mcp`), with the agent's token in `DOLTON_AGENT`; or
 //! `--workspace` / `DOLTON_WORKSPACE` (the folder of a workspace on this computer) with
 //! `--agent` / `DOLTON_AGENT_NAME`. The address of the command before is kept. One session is kept between two commands, so that a
 //! message taken with `wait_for_work` stays with this agent until it answers.

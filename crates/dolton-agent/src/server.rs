@@ -72,7 +72,7 @@ enum Cmd {
         /// The name of a new team, as people read it (the default is its id)
         #[arg(long = "team-name", env = "DOLTON_TEAM_NAME", default_value = "")]
         team_name: String,
-        /// The address of the team's door (https://acme.dolton.app), for the texts that the people and the agents read
+        /// The address of the team's door (https://dolton.example.com), for the texts that the people and the agents read
         #[arg(long, env = "DOLTON_PUBLIC_URL", default_value = "")]
         url: String,
         /// The gateway's public key (Ed25519, base64url): only the passes it signs open the team

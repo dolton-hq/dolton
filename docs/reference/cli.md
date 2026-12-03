@@ -91,7 +91,7 @@ Options:
       --data <DATA>                The folder of the team's volume [env: DOLTON_DATA=] [default: /data]
       --owner <OWNER>              The person id of the owner, for a new team: an agent's question with no addressee goes to the owner [env: DOLTON_OWNER=] [default: ""]
       --team-name <TEAM_NAME>      The name of a new team, as people read it (the default is its id) [env: DOLTON_TEAM_NAME=] [default: ""]
-      --url <URL>                  The address of the team's door (https://acme.dolton.app), for the texts that the people and the agents read [env: DOLTON_PUBLIC_URL=] [default: ""]
+      --url <URL>                  The address of the team's door (https://dolton.example.com), for the texts that the people and the agents read [env: DOLTON_PUBLIC_URL=] [default: ""]
       --pass-key <PASS_KEY>        The gateway's public key (Ed25519, base64url): only the passes it signs open the team [env: DALTON_PASS_KEY=] [default: ""]
       --port <PORT>                The public port, on every address of the machine [env: PORT=] [default: 8080]
       --local-port <LOCAL_PORT>    The port of the service on the machine's loopback, for its own sessions [default: 7790]
