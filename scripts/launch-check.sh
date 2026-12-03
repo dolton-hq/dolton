@@ -95,8 +95,8 @@ part_repo() {
       for t in latest "v$version"; do
         tok=$(curl -s -m 20 "https://ghcr.io/token?scope=repository:${repo%%/*}/$img:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
         curl -s -m 20 -H "Authorization: Bearer $tok" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/${repo%%/*}/$img/manifests/$t" > "$work/manifest"
-        if grep -q '"architecture":"amd64"' "$work/manifest" && grep -q '"architecture":"arm64"' "$work/manifest"; then ok "the image $img:$t comes with no sign-in, for Intel and ARM"
-        else not "the image $img:$t does not come with no sign-in for Intel and ARM: $(head -c 120 "$work/manifest")"; fi
+        if grep -Eq '"architecture": *"amd64"' "$work/manifest" && grep -Eq '"architecture": *"arm64"' "$work/manifest"; then ok "the image $img:$t comes with no sign-in, for Intel and ARM"
+        else not "the image $img:$t does not come with no sign-in for Intel and ARM: $(head -c 120 "$work/manifest" | tr -d '\n')"; fi
       done
     done
   fi
