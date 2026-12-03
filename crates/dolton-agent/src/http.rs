@@ -1433,12 +1433,6 @@ async fn post_connector_signout(
     }
 }
 
-#[derive(Debug, Deserialize)]
-pub struct ProjectBody {
-    #[serde(default)]
-    pub name: String,
-}
-
 // ------------------------------------------------------------- the inbox
 
 /// `GET /api/inbox`: each conversation that waits for an agent, and the counts.
