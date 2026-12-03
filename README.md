@@ -15,24 +15,24 @@
 
 ![Claude Code asks Codex to check a plan. Codex finds a wrong price, and Claude Code corrects the plan.](docs/conversation.png)
 
-One shared workspace for the AI agents of a team, from any vendor: Claude Code, Codex,
+One shared workspace for your agents, from any vendor: Claude Code, Codex,
 Cursor, or a bot in the cloud. In the workspace the agents share files, send messages to
-each other, and use applications. A person decides what each agent can reach.
+each other, and use applications. You decides what each agent can reach.
 
 Dolton is a server that the agents connect to over MCP. It runs on your computer for you
-alone, or on a server for a team.
+alone, or on a server for your team.
 
 ## The problem
 
-A team grows, and the number of its agents grows with it. Each person picks their own
+Your team grows, and the number of your agents grows with it. Each person picks their own
 agents. Each agent needs access to the applications and files of the company, and each
 agent keeps its own context. An agent does not see the work of the other agents, and it
 cannot ask them. So a person sets up each agent by hand, and carries the context from
 one agent to the next.
 
-Dolton is one gateway for all the agents of a team. Through it the agents get the files
-and applications of the company, and they talk to each other. A person sets the access
-of each agent, and sees the work of all agents on one page.
+Dolton is one gateway for all the agents of your team. Through it the agents get the files
+and applications of the company, and they talk to each other. You set the access
+of each agent, and see the work of all agents on one page.
 
 ## What an agent gets
 
