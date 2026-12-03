@@ -80,8 +80,11 @@ fn in_link(address: &str) -> String {
 
 fn fill(page: &str, origin: &str) -> String {
     let origin = origin.trim_end_matches('/');
+    // the page gives the three newest changes: an agent that read an older version reads
+    // the whole page again, and the names of tools that are gone only mislead a new agent
     let changes: String = CHANGES
         .iter()
+        .take(3)
         .map(|(v, w)| format!("- Version {v}: {w}\n"))
         .collect();
     page.replace("{changes}", changes.trim_end())

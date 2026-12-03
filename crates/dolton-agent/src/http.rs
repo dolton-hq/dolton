@@ -3704,6 +3704,13 @@ async fn delete_session(State(h): State<Http>, UrlPath(session): UrlPath<String>
 
 /// What the service answers at an address that it has none for: the pages of a team are
 /// in the Dolton app.
+/// `GET /_frame/team`: the gateway of a hosted workspace answers this address with the
+/// team of the person, before the request comes here. A workspace with no gateway in
+/// front has no team, and this answer says so: the page asks one time.
+async fn get_no_team() -> Json<Value> {
+    Json(json!({}))
+}
+
 async fn no_page() -> Response {
     (
         StatusCode::NOT_FOUND,
@@ -3830,7 +3837,21 @@ pub fn router(h: Http) -> Router {
                 .delete(crate::mcp_http::delete)
                 .get(crate::mcp_http::get),
         )
-        // the move of a workspace from a computer to a hosted workspace
+        // the page asks for the team of a hosted workspace: here there is none
+        .route("/_frame/team", get(get_no_team))
+        // the picture in the tab of the browser, for each page of the service
+        .route(
+            "/favicon.ico",
+            get(|| async {
+                (
+                    [
+                        (axum::http::header::CONTENT_TYPE, "image/svg+xml"),
+                        (axum::http::header::CACHE_CONTROL, "public, max-age=86400"),
+                    ],
+                    dolton_core::MARK_SVG,
+                )
+            }),
+        )
         .fallback(no_page)
         .with_state(h)
 }

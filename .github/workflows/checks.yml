@@ -21,9 +21,17 @@ jobs:
         run: SURREAL_BIN=$(sh scripts/surreal-install.sh "$RUNNER_TEMP/surreal" | tail -1) sh scripts/test-gateway.sh
       - name: no code that nothing uses
         run: python3 scripts/unused.py
-  self-host:
+  launch:
+    # each thing that a new person meets, with this code: the pages and their commands,
+    # one person on a computer (two agents, the page in a browser), and a team on a
+    # server (the whole start, then a team of the latest release that goes on with this code)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: the whole start of a team in Docker, with images built from this code
-        run: sh scripts/self-host-check.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the check before a launch
+        run: sh scripts/launch-check.sh

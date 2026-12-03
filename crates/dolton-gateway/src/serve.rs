@@ -262,6 +262,19 @@ pub fn router(gw: Arc<Gateway>) -> Router {
     crate::runner::start(gw.clone());
     Router::new()
         .route("/health", get(|| async { "ok" }))
+        // the picture in the tab of the browser, for a person with no session too
+        .route(
+            "/favicon.ico",
+            get(|| async {
+                (
+                    [
+                        (header::CONTENT_TYPE, "image/svg+xml"),
+                        (header::CACHE_CONTROL, "public, max-age=86400"),
+                    ],
+                    dolton_core::MARK_SVG,
+                )
+            }),
+        )
         .route("/enter", get(enter).post(enter_app))
         .route("/join", get(join_page).post(join))
         .merge(crate::control::routes())

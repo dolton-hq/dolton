@@ -2,7 +2,7 @@
 # (`dolton-agent team`). The team's data is on its volume, at /data/<team>.
 # The machine answers the passes of the gateway only.
 #
-#   docker build -t dolton-team .                     # in apps/
+#   docker build -t dolton-team .                     # at the root of the project
 #   sh scripts/self-host.sh up ...                    # a team on a server of its own
 #
 # The service (dolton-agent) gives the page of the workspace and /mcp for the agents, on

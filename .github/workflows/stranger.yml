@@ -1,0 +1,30 @@
+# What a stranger gets now, tried each day: the install line of the README, the latest
+# release, the images of the registry with no sign-in, on Linux and on a Mac. It tells
+# us when a thing outside the code breaks the start (a release with no file, an image
+# that is private again, a link that is dead). Start it by hand after each release.
+name: stranger
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the check before a launch, with the release
+        run: sh scripts/launch-check.sh --release
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: the files and one person on a Mac, with the release (a Mac runner has no Docker)
+        run: sh scripts/launch-check.sh --release repo one

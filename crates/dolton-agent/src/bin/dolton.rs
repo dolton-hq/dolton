@@ -482,6 +482,13 @@ fn main() {
         println!("{USAGE}");
         return;
     }
+    if matches!(
+        std::env::args().nth(1).as_deref(),
+        Some("--version" | "-V" | "version")
+    ) {
+        println!("dolton {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut flag = |name: &str, env: &str| -> Option<String> {
         let at = args.iter().position(|a| a == name);

@@ -10,7 +10,7 @@
 #   sh scripts/self-host.sh down                      # stop; the data stays in its volumes
 #
 # The first `up` makes the gateway's key and the secrets and keeps them in
-# apps/selfhost.local/env (mode 600, not in git; DOLTON_SELFHOST_DIR names another folder). Each person opens their one-time link
+# selfhost.local/env (mode 600, not in git; DOLTON_SELFHOST_DIR names another folder). Each person opens their one-time link
 # once in a browser. An agent
 # is connected by its person, from the app or from the agent's program.
 #
@@ -110,7 +110,7 @@ case "$cmd" in
       compose --profile https up -d https
       echo "HTTPS: Caddy asks for the certificate of $(get_var DOLTON_DOMAIN) now. The name must point to this server, and ports 80 and 443 must be open."
     fi
-    echo "The team $team runs at $(get_var DOLTON_URL)."
+    echo "The team \"$(get_var DOLTON_TEAM_NAME)\" runs at $(get_var DOLTON_URL)."
     echo "The one-time link of $(get_var DOLTON_OWNER) (10 minutes):"
     admin person link "$(get_var DOLTON_OWNER)" --team "$team" | grep -o 'http[^ ]*enter?code=[^ ]*'
     ;;

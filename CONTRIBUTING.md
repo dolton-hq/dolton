@@ -12,7 +12,7 @@ sentence is enough.
    cargo test --locked -p dolton-agent -p dolton-core
    SURREAL_BIN=$(sh scripts/surreal-install.sh /tmp/surreal | tail -1) sh scripts/test-gateway.sh
    python3 scripts/unused.py
-   sh scripts/self-host-check.sh        # needs Docker with compose
+   sh scripts/launch-check.sh           # each thing that a new person meets; needs Docker with compose, Node 22 and Chrome
    ```
 
    The tests of the gateway need SurrealDB. Without it they print SKIPPED, and

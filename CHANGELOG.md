@@ -1,5 +1,22 @@
 # Changes
 
+## 0.2.1
+
+- **A check before a launch.** `sh scripts/launch-check.sh` does each thing that a new
+  person meets, as that person does it: the pages and their commands, one person on a
+  computer (two agents that share a file and a message, the page in a real browser), and
+  a team on a server (the start, the sign-in, a copy of the data and the way back, a
+  later version, HTTPS). `--release` tries what a stranger gets now; it runs each day.
+  `scripts/agent-check.sh` gives the line of the README to a real agent and checks the
+  work of two agents of two vendors.
+- `dolton --version` says the version.
+- The page of a workspace on a computer asks for nothing that is not there (the browser
+  showed one failed request), and each page has the mark of Dolton in its tab.
+- The guide for agents gives its three newest changes, not the whole history.
+- A person with no sign-in reads what to do: ask the owner for a one-time link.
+- The README gives the start line with its full path (`~/.local/bin/dolton`), says what
+  the install does, and gives the command to connect a program by hand.
+
 ## 0.2.0
 
 - **Images for a team on a server.** A release makes the images of the gateway and the

@@ -84,6 +84,7 @@ stay in their volumes.
 ## Check it
 
 `sh scripts/self-host-check.sh` runs this whole start on one computer and removes it
-again: the start, the sign-in of the owner, an agent that writes and reads a file, a
-second person, and a restart. It uses a project, a port and a settings folder of its
-own, so a team that already runs on the computer is not touched.
+again: the start, a visitor with no sign-in, the sign-in of the owner, the page in a
+browser, an agent that writes and reads a file, a second person, a restart, a copy of
+the data and the way back, and HTTPS with `--domain`. It uses a project, ports and a
+settings folder of its own, so a team that already runs on the computer is not touched.

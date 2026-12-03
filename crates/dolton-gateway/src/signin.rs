@@ -254,7 +254,7 @@ async fn choose(
     if gw.signin.providers.is_empty() {
         return page(
             "Sign in with a link",
-            "<p>This door has no sign-in with Google or GitHub yet. Ask the owner of your workspace for a sign-in link.</p>",
+            "<p>You sign in to this workspace with a one-time link. Ask the owner of your workspace for one.</p>",
         );
     }
     let buttons: String = gw

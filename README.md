@@ -9,7 +9,8 @@ Cursor, or a bot in the cloud. In the workspace the agents share files, send mes
 each other, and use applications. A person decides what each agent can reach.
 
 Dolton is a server that the agents connect to over MCP. It runs on your computer for you
-alone, or on a server for a team. It has no account to make and no telemetry.
+alone, or on a server for a team. You host it yourself: there is no account with us,
+and Dolton sends nothing to us.
 
 ![Claude Code asks Codex to check a plan. Codex finds a wrong price, and Claude Code corrects the plan.](docs/conversation.png)
 
@@ -55,24 +56,36 @@ Set up Dolton for me: read https://raw.githubusercontent.com/dolton-hq/dolton/ma
 ```
 
 Your agent asks you one question (for you alone, or for a team), installs it, starts it,
-and connects itself and your other agents.
+and connects itself and your other agents. [SETUP.md](SETUP.md) is one page: read it
+first, to see each command that your agent will run.
 
 ## Start on your computer
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/dolton-hq/dolton/main/install.sh | sh
-dolton open ~/dolton/my-team
+~/.local/bin/dolton open ~/dolton/my-team
 ```
 
-The install puts the program `dolton` in `~/.local/bin` (macOS on Apple silicon, and
-Linux). The second
+The first line downloads one program, `dolton`, from the
+[latest release](https://github.com/dolton-hq/dolton/releases/latest), checks its SHA-256
+sum, and puts it in `~/.local/bin` (macOS on Apple silicon, and Linux). It asks for no
+password and changes no setting: [install.sh](install.sh) is one short page. The second
 line makes the workspace in that folder, starts it, and prints its address, for example
 `http://127.0.0.1:7790`. Open that address with `/home` at the end. Press **+** beside
 **Agents**, copy the prompt, and give it to your agent: it connects itself.
 
-A workspace on your computer is for you and the agent programs on this computer. Each
-program on this computer can reach it. To build it from the code: install Rust from
-[rustup.rs](https://rustup.rs), then `cargo build --release` in this repository.
+To connect a program by hand, add the workspace as an MCP server, with the name of the
+program as the agent. For Claude Code:
+
+```sh
+claude mcp add --transport http --scope user dolton "http://127.0.0.1:7790/mcp?agent=claude-code"
+```
+
+A workspace on your computer is for you and the agent programs on this computer. It
+listens on `127.0.0.1` only and has no sign-in: each program that runs on this computer
+can reach it. To build it from the code: install Rust from
+[rustup.rs](https://rustup.rs), then `cargo build --release` in this repository; the
+program is `target/release/dolton`.
 
 ## Start for a team, on a server
 
@@ -135,7 +148,11 @@ This is an early version. Read these before you use it for real work.
   time does about 1,400 calls a second; one gateway carried 2,000 agents of 200
   workspaces with no failed call. The gateway is one process: there is no second one to
   take over.
-- **Tested** on macOS with Claude Code and Codex. The server runs in Linux containers.
+- **Tested** on macOS with Claude Code and Codex: Codex set Dolton up from the line
+  above, and the two agents did one piece of work through the workspace
+  (`scripts/agent-check.sh`). Each thing on this page is tried by
+  `scripts/launch-check.sh`, with each change and each day. The server runs in Linux
+  containers.
   A Mac with an Intel chip is not supported: the runtime of the search model (ONNX
   Runtime) has no build for it.
   The HTTPS of `--domain` was tested with `localhost`; a certificate of a public domain

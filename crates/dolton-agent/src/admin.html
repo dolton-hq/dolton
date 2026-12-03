@@ -241,7 +241,7 @@ async function call(path, body, method) {
 const api = (path, body) => call(path, body);
 // The gateway of a hosted workspace gives the people and the workspaces of the person.
 // A workspace on this computer has none: then this is null.
-const hosted = call("/_frame/team").catch(() => null);
+const hosted = call("/_frame/team").then((v) => (v && v.id ? v : null)).catch(() => null);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const when = (ms) => { if (!ms) return ""; const d = new Date(ms); const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
 const size = (b) => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB";
