@@ -5,7 +5,7 @@
 //! A record is one file of the team. Before 1 Dec 2026 the records of a collection were
 //! one file that each write wrote again: at 5,000 records one write took 4.6 ms and grew
 //! with each record, and a collection held 4 MB at most. The numbers of this measure are
-//! in `docs/v1/README.md`.
+//! in the README (Status and limits).
 
 use dolton_agent::drive::Who;
 use dolton_agent::http::Http;

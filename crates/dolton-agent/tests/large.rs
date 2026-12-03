@@ -5,7 +5,7 @@
 //! It answers: how large a file an agent may write and a person may upload, what one
 //! read gives of a large file, what a change of one line costs in time and on the disk
 //! (each version is kept whole), and what the service holds in memory meanwhile.
-//! The numbers of this measure are in `docs/v1/README.md`.
+//! The numbers of this measure are in the README (Status and limits).
 
 use dolton_agent::drive::Who;
 use dolton_agent::http::Http;

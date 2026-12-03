@@ -56,7 +56,9 @@ mv "$tmp/dolton" "$dir/dolton"
 chmod 755 "$dir/dolton"
 echo "Installed: $dir/dolton"
 case ":$PATH:" in
-  *":$dir:"*) ;;
-  *) echo "Add $dir to your PATH, or run $dir/dolton." ;;
+  *":$dir:"*) echo "Next: dolton open ~/dolton/my-team" ;;
+  *)
+    echo "Add $dir to your PATH, or use the full path."
+    echo "Next: $dir/dolton open ~/dolton/my-team"
+    ;;
 esac
-echo "Next: dolton open ~/dolton/my-team"

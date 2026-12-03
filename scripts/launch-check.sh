@@ -69,19 +69,13 @@ part_repo() {
     done
   done < "$work/texts"
   if [ -z "$bad" ]; then ok "each link and each path that a page names exists"; else not "a page names a file that is not there:$bad"; fi
-  # each page of the docs has its title, for the website
-  none=""
-  for f in $(cd "$here" && find docs -name '*.md' | sort); do
-    head -1 "$here/$f" | grep -q '^---$' && sed -n '2,6p' "$here/$f" | grep -q '^title: ' || none="$none $f"
-  done
-  if [ -z "$none" ]; then ok "each page of the docs has a title"; else not "a page of the docs has no title:$none"; fi
   # words of the private repository that this code came from
   stale=$(cd "$here" && git grep -nE 'in apps/|apps/selfhost|apps/scripts|docs/details\.md|open/files' -- . ':!scripts/launch-check.sh' | head -5)
   if [ -z "$stale" ]; then ok "no path of another repository in a page or a script"; else not "a path of another repository: $(echo "$stale" | tr '\n' ' ')"; fi
   # each address of the web that a page for people gives (not an example, not this computer)
   if [ "$release" = 1 ]; then
     dead=""
-    for u in $(cat "$here/README.md" "$here/SETUP.md" $(find "$here/docs" -name "*.md" | sort) "$here/CONTRIBUTING.md" "$here/SECURITY.md" | grep -oE 'https://[A-Za-z0-9./_?=&%#-]+' | sed -E 's/[.,)]+$//' | grep -vE 'example\.com|<|localhost|127\.0\.0\.1|https://\.\.\.' | sort -u); do
+    for u in $(cat "$here/README.md" "$here/SETUP.md" "$here/CONTRIBUTING.md" "$here/SECURITY.md" | grep -oE 'https://[A-Za-z0-9./_?=&%#-]+' | sed -E 's/[.,)]+$//' | grep -vE 'example\.com|<|localhost|127\.0\.0\.1|https://\.\.\.' | sort -u); do
       c=$(status -L -m 20 "$u"); [ "$c" -lt 400 ] 2>/dev/null && [ "$c" != 000 ] || dead="$dead $u($c)"
     done
     if [ -z "$dead" ]; then ok "each web address in the pages answers"; else not "a web address does not answer:$dead"; fi
@@ -125,9 +119,6 @@ part_one() {
     bin="${CARGO_TARGET_DIR:-$here/target}/release/dolton"; want=$version
     ok "the program builds from the code"
   fi
-  if [ "$release" = 0 ]; then
-    sh "$here/scripts/docs-reference.sh" --check "$bin" > "$work/ref.txt" 2>&1 && ok "the reference pages of the docs say what the program does" || not "$(tail -1 "$work/ref.txt")"
-  fi
   d() { who=$1; shift; HOME="$work/$who" "$bin" "$@"; }
   mkdir -p "$work/alpha" "$work/beta"
 
@@ -137,7 +128,7 @@ part_one() {
   says "dolton --help names the start of a workspace" "dolton open" "$work/help.txt"
   # each command of `dolton` that a page gives is a command of the program
   none=""
-  for c in $(cat "$here/README.md" "$here/SETUP.md" $(find "$here/docs" -name "*.md" | sort) | grep -oE '(^|[ `/])dolton (open|stop|[a-z]+)( |`|$)' | sed -E 's/.*dolton ([a-z]+).*/\1/' | sort -u); do
+  for c in $(cat "$here/README.md" "$here/SETUP.md" | grep -oE '(^|[ `/])dolton (open|stop|[a-z]+)( |`|$)' | sed -E 's/.*dolton ([a-z]+).*/\1/' | sort -u); do
     # (the commands that run a workspace are listed on the line of `dolton run --help`)
     grep -qE "dolton $c( |$)" "$work/help.txt" || grep -E '^ *dolton run --help' "$work/help.txt" | grep -qE "[ ,:]$c(,|$)" || none="$none $c"
   done

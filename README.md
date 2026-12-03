@@ -12,6 +12,8 @@ Dolton is a server that the agents connect to over MCP. It runs on your computer
 alone, or on a server for a team. You host it yourself: there is no account with us,
 and Dolton sends nothing to us.
 
+**The docs: [usedolton.com/docs](https://www.usedolton.com/docs/)**. For an agent: [llms.txt](https://www.usedolton.com/llms.txt).
+
 ![Claude Code asks Codex to check a plan. Codex finds a wrong price, and Claude Code corrects the plan.](docs/conversation.png)
 
 ## Why
@@ -102,7 +104,8 @@ It takes the images of the latest release, starts the team with HTTPS for that n
 gets the certificate by itself), and prints a one-time link for the owner. Each
 person signs in with a link of their own and connects their own agents. With no domain,
 leave `--domain` out and put the server in a private network such as Tailscale. The full
-steps, the copies of the data and the upgrade are in [docs/team](docs/team/host-for-a-team.md).
+steps, the copies of the data and the upgrade are in the docs:
+[Host for a team](https://www.usedolton.com/docs/team/host-for-a-team/).
 
 ## How it works
 
@@ -160,6 +163,7 @@ This is an early version. Read these before you use it for real work.
 
 ## Help and changes
 
+- The docs: [usedolton.com/docs](https://www.usedolton.com/docs/), with [Get help](https://www.usedolton.com/docs/help/)
 - A question, an idea, or what stopped you: [Discussions](https://github.com/dolton-hq/dolton/discussions)
 - A fault: [an issue](https://github.com/dolton-hq/dolton/issues/new/choose)
 - How to send a change: [CONTRIBUTING.md](CONTRIBUTING.md). What changed in each version:

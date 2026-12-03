@@ -1,16 +1,15 @@
 #!/bin/sh
-# Writes the reference pages of the docs from the program itself, so they never say
-# what the program does not do: docs/reference/cli.md (dolton --help, dolton run --help),
-# docs/reference/mcp-tools.md (each tool of a workspace, with its inputs), and
-# docs/reference/changes.md and security.md (copies of CHANGELOG.md and SECURITY.md).
+# Writes the reference pages of the docs (usedolton.com/docs) from the program itself, so
+# they never say what the program does not do: cli.md (dolton --help), mcp-tools.md (each
+# tool of a workspace, with its inputs), and changes.md and security.md (copies of
+# CHANGELOG.md and SECURITY.md).
 #
-#   sh scripts/docs-reference.sh [<the program dolton>]      # default: build it from this code
-#   sh scripts/docs-reference.sh --check [<program>]          # exit 1 when a page is out of date
+#   sh scripts/docs-reference.sh <folder> [<the program dolton>]   # default: build it from this code
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
-check=0
-[ "${1:-}" != --check ] || { check=1; shift; }
-bin=${1:-}
+[ $# -ge 1 ] || { echo "usage: docs-reference.sh <folder for the pages> [<program>]" >&2; exit 2; }
+dest=$1
+bin=${2:-}
 if [ -z "$bin" ]; then
   (cd "$here" && cargo build --release --locked -q -p dolton-agent --bin dolton)
   bin="${CARGO_TARGET_DIR:-$here/target}/release/dolton"
@@ -95,19 +94,6 @@ d --url "$addr/mcp?agent=reference" --agent reference start >/dev/null
   sed '1{/^# /d;}' "$here/SECURITY.md" | sed '1{/^$/d;}'
 } > "$out/security.md"
 
-dest="$here/docs/reference"
 mkdir -p "$dest"
-stale=""
-for f in cli.md mcp-tools.md changes.md security.md; do
-  if [ "$check" = 1 ]; then
-    cmp -s "$out/$f" "$dest/$f" || stale="$stale $f"
-  else
-    cp "$out/$f" "$dest/$f"
-  fi
-done
-if [ "$check" = 1 ]; then
-  [ -z "$stale" ] || { echo "docs-reference: out of date:$stale (run sh scripts/docs-reference.sh)"; exit 1; }
-  echo "docs-reference: the reference pages are up to date"
-else
-  echo "docs-reference: wrote docs/reference/cli.md, mcp-tools.md, changes.md, security.md"
-fi
+for f in cli.md mcp-tools.md changes.md security.md; do cp "$out/$f" "$dest/$f"; done
+echo "docs-reference: wrote cli.md, mcp-tools.md, changes.md, security.md in $dest"

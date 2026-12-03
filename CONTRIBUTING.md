@@ -13,7 +13,6 @@ sentence is enough.
    SURREAL_BIN=$(sh scripts/surreal-install.sh /tmp/surreal | tail -1) sh scripts/test-gateway.sh
    python3 scripts/unused.py
    sh scripts/launch-check.sh           # each thing that a new person meets; needs Docker with compose, Node 22 and Chrome
-   sh scripts/docs-reference.sh         # after a change of a command, a tool, CHANGELOG.md or SECURITY.md: the reference pages of docs/
    ```
 
    The tests of the gateway need SurrealDB. Without it they print SKIPPED, and
