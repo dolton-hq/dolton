@@ -463,18 +463,6 @@ pub fn web_address(url: &str) -> Result<String> {
     Ok(u.to_string())
 }
 
-/// The address of the repository of an app that the team built: https, a name, no
-/// sign-in in it. A `.git` at its end and a `/` at its end go.
-pub fn repo_address(url: &str) -> Result<String> {
-    let whole = web_address(url).map_err(|_| {
-        anyhow!("{:?} is no address of a repository: give it whole, such as https://github.com/acme/store", url.trim())
-    })?;
-    Ok(whole
-        .trim_end_matches('/')
-        .trim_end_matches(".git")
-        .to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

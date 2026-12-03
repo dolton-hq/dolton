@@ -173,7 +173,6 @@ pub fn is_own_tool(tab: &Tab) -> bool {
     // a page that an agent put in is read as a visitor sees it: Dolton looks for no server
     // of it, and no person is sent to a sign-in that an agent chose
     crate::applications::kind_of(tab) == Some(crate::applications::Kind::Web)
-        && tab.repo.is_empty()
         && tab.by_agent.trim().is_empty()
 }
 

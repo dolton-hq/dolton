@@ -507,7 +507,7 @@ impl Session {
     /// The team as this agent may see it: without the applications and the repositories
     /// of the spaces that it does not work in (`Workspace::for_agent`).
     fn ws(&self) -> Result<Workspace> {
-        Ok(Workspace::load(&self.dir)?.for_agent(&self.agent))
+        Workspace::load(&self.dir)
     }
 
     fn service(&self) -> Option<String> {
@@ -620,7 +620,6 @@ impl Session {
                 text.push_str(&part);
             }
         };
-        add(ws.as_ref().and_then(crate::talk::projects_line));
         // the drive: what the team has as files, so that a new agent looks before it asks
         add(ws
             .as_ref()
@@ -734,14 +733,12 @@ impl Session {
         ];
         out.push(tool(
             "setup",
-            "Set up the workspace when your person asks you to. connect: bring an application in, by its link (a website, a GitHub repository, an MCP server) or by the name of a product of the list (Linear, Notion, Granola and others). make: make a new application that lives in the workspace (its name): the workspace is its host, you write its page and its records with its tools, and it needs no server of its own. install: install an application in the workspace, by the name of one that comes with Dolton (deals, customers) or by the address of a repository on GitHub that holds one. project: bring a GitHub repository in as a project (owner/name). invite: get the words that bring a new agent in (its program: claude-code, grok-bot, codex, cursor or other). The person sees each act. A sign-in to a product and the yes for a new agent stay with the person: Dolton asks them.",
+            "Set up the workspace when your person asks you to. connect: bring an application in, by its link (a website, an MCP server) or by the name of a product of the list (Linear, Notion, Granola and others). make: make a new application that lives in the workspace (its name): the workspace is its host, you write its page and its records with its tools, and it needs no server of its own. install: install an application in the workspace, by the name of one that comes with Dolton (deals, customers) or by the address of a repository on GitHub that holds one. project: bring a GitHub repository in as a project (owner/name). invite: get the words that bring a new agent in (its program: claude-code, grok-bot, codex, cursor or other). The person sees each act. A sign-in to a product and the yes for a new agent stay with the person: Dolton asks them.",
             json!({
                 "connect": {"type": "string", "description": "The link of the application, or the name of a product of the list."},
                 "make": {"type": "string", "description": "The name of a new application that lives in the workspace."},
                 "install": {"type": "string", "description": "An application to install in the workspace: the name of one that comes with Dolton (deals, customers), or the address of a repository on GitHub that holds one (https://github.com/owner/name). With title: its name here."},
                 "title": {"type": "string", "description": "With connect: the name of the application for people, when the link does not give a good one."},
-                "code": {"type": "string", "description": "With connect of a website that the team built: the GitHub repository of its code."},
-                "project": {"type": "string", "description": "A GitHub repository, as owner/name or its link."},
                 "invite": {"type": "string", "description": "The program of the new agent: claude-code, grok-bot, codex, cursor or other."}}),
             &[],
         ));
@@ -1071,7 +1068,7 @@ impl Session {
                 Some(json!({"agent": self.agent, "install": s("install"), "title": s("title")})),
             );
         }
-        if s("connect").is_empty() && s("project").is_empty() {
+        if s("connect").is_empty() {
             return error("Give connect (the link of an application, or the name of a product such as Linear), make (the name of a new application that lives in the workspace), install (an application that comes with Dolton, or a repository on GitHub that holds one), project (a GitHub repository, owner/name), or invite (the program of a new agent).");
         }
         self.talk(
@@ -1079,7 +1076,7 @@ impl Session {
             "/api/setup",
             Some(json!({
                 "agent": self.agent, "connect": s("connect"), "title": s("title"),
-                "code": s("code"), "project": s("project"),
+                
             })),
         )
     }

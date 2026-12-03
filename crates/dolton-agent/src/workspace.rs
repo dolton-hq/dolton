@@ -132,21 +132,12 @@ pub struct Tab {
     pub id: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
-    /// The project of the team that the application belongs to; empty: none.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub folder: String,
     /// A connected product: the address of its MCP server.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub connector: String,
     /// A website: its address. Dolton reads its page for the agents.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub web: String,
-    /// An app that the team built itself and hosts somewhere else: the address of its
-    /// code (its repository). With it, a website is an app of the team: the team owns
-    /// its code, so an agent can change it there, and it can take the team's pass and
-    /// give its own tools (`door`). Empty: none.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub repo: String,
     /// A website that the person imported as an app of the team, by its link alone (a
     /// page that another tool made, with no repository).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -257,22 +248,6 @@ pub struct Workspace {
     pub people: Vec<Member>,
     #[serde(default)]
     pub tabs: Vec<Tab>,
-    /// The projects of the team, in the person's order: a project is a repository, and
-    /// an application can belong to one (the `folder` of a tab names its project).
-    /// Written to the file only when not empty.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub projects: Vec<String>,
-    /// The repositories of the team: the code that its agents work on. A repository is
-    /// only named here: the code stays where it is (GitHub, a folder of a computer), and
-    /// a coding agent works on it in its own program. Written only when not empty.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub repos: Vec<Repo>,
-    /// What a project of the team holds besides the applications that belong to it: the
-    /// agents that work in it and the applications of the team that it also shows. Only
-    /// a project that has one of these is here; `projects` holds the names. Written only
-    /// when not empty.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub spaces: Vec<Space>,
     /// How long the trash keeps an agent that a person removed. Written to the file only
     /// when it is not the default.
     #[serde(default, skip_serializing_if = "TrashSettings::is_default")]
@@ -297,81 +272,6 @@ pub struct Workspace {
     pub rest: serde_json::Map<String, Value>,
     #[serde(skip)]
     pub dir: PathBuf,
-}
-
-/// A repository of the team.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-pub struct Repo {
-    /// `r1`, `r2`: never used again after a removal.
-    pub id: String,
-    /// Its name as people say it: `owner/name` at GitHub, or the name of its folder.
-    pub name: String,
-    /// Its address on the web; empty: it is on a computer only.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub url: String,
-    /// The project of the team that it belongs to; empty: none.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub folder: String,
-    #[serde(default)]
-    pub added_by: String,
-    #[serde(default)]
-    pub at: String,
-}
-
-/// The name and the web address of a repository from what a person or an agent gave: a
-/// GitHub link (`https://github.com/acme/shop`, with or without `.git`), the address of
-/// a clone (`git@github.com:acme/shop.git`), `acme/shop`, or a plain name. None for
-/// words that name no repository.
-pub fn repo_of(words: &str) -> Option<(String, String)> {
-    let w = words.trim().trim_end_matches('/');
-    let w = w.strip_suffix(".git").unwrap_or(w);
-    let path = w
-        .strip_prefix("https://github.com/")
-        .or_else(|| w.strip_prefix("http://github.com/"))
-        .or_else(|| w.strip_prefix("github.com/"))
-        .or_else(|| w.strip_prefix("git@github.com:"));
-    // a part of a name starts with a letter or a digit: `..` is no owner
-    let ok = |part: &str| {
-        part.len() <= 100
-            && part
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphanumeric())
-            && part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-    };
-    let parts: Vec<&str> = path.unwrap_or(w).split('/').collect();
-    match (path.is_some(), parts.as_slice()) {
-        // `owner/name`, written whole or inside a GitHub address (more parts of an
-        // address, such as /tree/main, are not part of the name)
-        (true, [owner, name, ..]) | (false, [owner, name]) if ok(owner) && ok(name) => Some((
-            format!("{owner}/{name}"),
-            format!("https://github.com/{owner}/{name}"),
-        )),
-        (false, [name]) if ok(name) => Some((name.to_string(), String::new())),
-        _ => None,
-    }
-}
-
-/// What a project of the team holds besides its own applications. An agent of the team
-/// is connected one time and works in each project that it is in.
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
-pub struct Space {
-    pub name: String,
-    /// The agents that work in the project. None: every agent of the team.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agents: Option<Vec<String>>,
-    /// Ids of applications of the team that the project also shows: one that belongs to
-    /// the whole team or to another project.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub apps: Vec<String>,
-}
-
-impl Space {
-    fn is_plain(&self) -> bool {
-        self.agents.is_none() && self.apps.is_empty()
-    }
 }
 
 /// The trash of the team: `{"days": 30}`.
@@ -501,44 +401,6 @@ impl Workspace {
         Ok(())
     }
 
-    /// The repository of the team that the words name (its id, its name or its address).
-    pub fn repo(&self, words: &str) -> Option<&Repo> {
-        let at = self.repo_at(words)?;
-        self.repos.get(at)
-    }
-
-    /// Where the repository is in the list: by its id, its name or address, or the last
-    /// part of its name ("shop" for "acme/shop") when only one has it.
-    fn repo_at(&self, words: &str) -> Option<usize> {
-        let w = words.trim();
-        let named = repo_of(w).map(|(name, _)| name);
-        let exact = self.repos.iter().position(|r| {
-            r.id == w
-                || named
-                    .as_deref()
-                    .is_some_and(|n| r.name.eq_ignore_ascii_case(n))
-        });
-        if exact.is_some() {
-            return exact;
-        }
-        let short: Vec<usize> = self
-            .repos
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| {
-                r.name
-                    .rsplit('/')
-                    .next()
-                    .is_some_and(|last| last.eq_ignore_ascii_case(w))
-            })
-            .map(|(at, _)| at)
-            .collect();
-        match short.as_slice() {
-            [one] => Some(*one),
-            _ => None,
-        }
-    }
-
     pub fn agent(&self, name: &str) -> Result<&Agent> {
         self.agents
             .iter()
@@ -565,100 +427,6 @@ impl Workspace {
             name: name.to_string(),
         });
         true
-    }
-
-    /// What a project holds besides its own applications, if it has such facts.
-    pub fn space(&self, name: &str) -> Option<&Space> {
-        let name = name.trim();
-        self.spaces
-            .iter()
-            .find(|s| s.name.eq_ignore_ascii_case(name))
-    }
-
-    /// Drops the facts of a project that is gone, and an entry that says nothing.
-    pub fn tidy_spaces(&mut self) {
-        let names = self.project_names();
-        let tabs: Vec<String> = self.tabs.iter().map(|t| t.id.clone()).collect();
-        for s in &mut self.spaces {
-            s.apps.retain(|id| tabs.contains(id));
-        }
-        self.spaces
-            .retain(|s| !s.is_plain() && names.iter().any(|n| n.eq_ignore_ascii_case(&s.name)));
-    }
-
-    /// True when the agent works in the project: every agent does, until the file names
-    /// the agents of the project.
-    pub fn agent_in(&self, space: &str, agent: &str) -> bool {
-        match self.space(space).and_then(|s| s.agents.as_ref()) {
-            Some(list) => list.iter().any(|a| a == agent),
-            None => true,
-        }
-    }
-
-    /// The projects that show an application: its own, and each that also shows it.
-    pub fn spaces_of(&self, tab: &Tab) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        let home = tab.folder.trim();
-        if !home.is_empty() {
-            out.push(home.to_string());
-        }
-        for s in &self.spaces {
-            if s.apps.contains(&tab.id) && !out.iter().any(|o| o.eq_ignore_ascii_case(&s.name)) {
-                out.push(s.name.clone());
-            }
-        }
-        out
-    }
-
-    /// True when the agent may use the application. One that belongs to the whole team
-    /// is for every agent. One that belongs to a project is for the agents of that
-    /// project, and of each project that also shows it.
-    pub fn agent_may_use(&self, agent: &str, tab: &Tab) -> bool {
-        tab.folder.trim().is_empty() || self.spaces_of(tab).iter().any(|s| self.agent_in(s, agent))
-    }
-
-    /// The team as one agent may see it: without the applications and the repositories
-    /// of the projects that it does not work in. Never written back to the file.
-    pub fn for_agent(mut self, agent: &str) -> Workspace {
-        let keep: Vec<bool> = self
-            .tabs
-            .iter()
-            .map(|t| self.agent_may_use(agent, t))
-            .collect();
-        let mut at = 0;
-        self.tabs.retain(|_| {
-            at += 1;
-            keep[at - 1]
-        });
-        let repos: Vec<bool> = self
-            .repos
-            .iter()
-            .map(|r| r.folder.trim().is_empty() || self.agent_in(&r.folder, agent))
-            .collect();
-        let mut at = 0;
-        self.repos.retain(|_| {
-            at += 1;
-            repos[at - 1]
-        });
-        self
-    }
-
-    /// The names of the projects: the ones of the file, then each project of an
-    /// application that is not among them, in the order of the applications.
-    pub fn project_names(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        let names = self
-            .projects
-            .iter()
-            .map(String::as_str)
-            .chain(self.tabs.iter().map(|t| t.folder.as_str()));
-        for name in names {
-            let name = name.trim();
-            if !name.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(name)) {
-                out.push(name.to_string());
-            }
-        }
-        out
     }
 
     /// The person that an agent works for: its own person in a team of several people,
@@ -862,28 +630,6 @@ pub fn temp_beside(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_repository_is_named_by_its_link_or_by_owner_and_name() {
-        let both = Some((
-            "acme/shop".to_string(),
-            "https://github.com/acme/shop".to_string(),
-        ));
-        assert_eq!(repo_of("acme/shop"), both);
-        assert_eq!(repo_of(" https://github.com/acme/shop.git "), both);
-        assert_eq!(repo_of("https://github.com/acme/shop/tree/main"), both);
-        assert_eq!(repo_of("git@github.com:acme/shop.git"), both);
-        assert_eq!(repo_of("shop"), Some(("shop".to_string(), String::new())));
-        for no in [
-            "",
-            "a b",
-            "https://example.com/acme/shop",
-            "acme/shop/more",
-            "../etc",
-        ] {
-            assert_eq!(repo_of(no), None, "{no}");
-        }
-    }
-
     const EXAMPLE: &str = r#"{"name": "Lakeside", "person": "pat",
       "agents": [{"name": "claude-code", "program": "Claude Code"}, {"name": "ann", "displayName": "Ann Lee"}],
       "tabs": [{"id": "t1", "title": "Linear", "connector": "https://mcp.linear.app/mcp"},
@@ -894,7 +640,6 @@ mod tests {
         let ws = Workspace::parse(EXAMPLE, Path::new("/ws")).unwrap();
         assert_eq!((ws.name.as_str(), ws.tabs.len()), ("Lakeside", 2));
         assert_eq!(ws.tabs[1].web, "https://app.acme-crm.com");
-        assert_eq!(ws.project_names(), ["Shop"]);
         assert_eq!(
             ws.agent_dir("claude-code"),
             PathBuf::from("/ws/agents/claude-code")
@@ -994,21 +739,4 @@ mod tests {
             .contains("\"trash\":{\"days\":7}"));
     }
 
-    #[test]
-    fn an_application_of_a_project_is_for_the_agents_of_that_project() {
-        let ws = Workspace::parse(
-            r#"{"agents": [{"name": "builder"}, {"name": "writer"}],
-                "tabs": [{"id": "t1", "title": "Linear", "connector": "https://mcp.linear.app/mcp", "folder": "Shop"},
-                         {"id": "t2", "title": "Notes", "web": "https://notes.example.com"}],
-                "repos": [{"id": "r1", "name": "acme/shop", "folder": "Shop"}],
-                "spaces": [{"name": "Shop", "agents": ["builder"]}]}"#,
-            Path::new("/ws"),
-        )
-        .unwrap();
-        assert!(ws.agent_may_use("builder", &ws.tabs[0]));
-        assert!(!ws.agent_may_use("writer", &ws.tabs[0]));
-        assert!(ws.agent_may_use("writer", &ws.tabs[1]), "of the whole team");
-        let seen = ws.clone().for_agent("writer");
-        assert_eq!((seen.tabs.len(), seen.repos.len()), (1, 0));
-    }
 }

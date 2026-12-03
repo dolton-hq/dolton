@@ -394,32 +394,6 @@ fn is_person_word(ws: &Workspace, words: &str) -> bool {
             .any(|m| !m.name.trim().is_empty() && m.name.trim().eq_ignore_ascii_case(w))
 }
 
-/// The project of the team that the words name, as the team writes it.
-pub fn project_named(ws: &Workspace, words: &str) -> Result<String> {
-    let w = words.trim();
-    if w.is_empty() {
-        return Ok(String::new());
-    }
-    let names = ws.project_names();
-    // a project is a repository: its name, or the name of its repository
-    let by_repo = ws
-        .repo(w)
-        .map(|r| r.folder.clone())
-        .filter(|f| !f.is_empty());
-    names
-        .iter()
-        .find(|n| n.eq_ignore_ascii_case(w))
-        .cloned()
-        .or(by_repo)
-        .ok_or_else(|| {
-            if names.is_empty() {
-                anyhow!("the team has no project yet: send the message with no project (the person makes a project in Dolton)")
-            } else {
-                anyhow!("no project {w:?} in the team. The projects are: {}", names.join(", "))
-            }
-        })
-}
-
 /// An agent starts a conversation: a message to another agent, or a question to the
 /// person of the team (`to` is "person"). `project`: the project that it is about. The
 /// words for the agent.
@@ -445,15 +419,10 @@ pub fn say_or_tell(
     if to.trim().is_empty() {
         bail!("give to: the name of the agent (agents lists them), or person for a question that only your person can answer");
     }
-    let project = project_named(&ws, project)?;
+    let project = project.trim().to_string();
     let mut more = json!({"text": text});
     if !project.is_empty() {
         more["project"] = json!(project);
-        // the repository of the project goes with the conversation: the agent that gets
-        // the message, and the computer that wakes it, know where the work is
-        if let Some(r) = repo_of_project(&ws, &project) {
-            more["repo"] = json!(r.name);
-        }
     }
     // words for the person that need no answer (`tell`): they are kept and shown, and
     // nothing waits
@@ -964,32 +933,6 @@ pub fn threads(h: &Http) -> Result<Vec<Value>> {
         .collect();
     out.sort_by(|a, b| b["last_at"].as_str().cmp(&a["last_at"].as_str()));
     Ok(out)
-}
-
-/// The repository of a project of the team: a project is a repository.
-pub fn repo_of_project<'a>(ws: &'a Workspace, project: &str) -> Option<&'a crate::workspace::Repo> {
-    ws.repos
-        .iter()
-        .find(|r| !r.folder.is_empty() && r.folder.eq_ignore_ascii_case(project))
-}
-
-/// The projects of the team in one line for an agent's start, each with its repository,
-/// or nothing when it has none.
-pub fn projects_line(ws: &Workspace) -> Option<String> {
-    let names: Vec<String> = ws
-        .project_names()
-        .into_iter()
-        .map(|p| match repo_of_project(ws, &p) {
-            Some(r) => format!("{p} (repository {})", r.name),
-            None => p,
-        })
-        .collect();
-    (!names.is_empty()).then(|| {
-        format!(
-            "The projects of the team: {}. Give project with ask when a message is about one of them: the person sees the work by project.",
-            names.join(", ")
-        )
-    })
 }
 
 /// The words for the first agent of a new team. A new team has no notes, so no agent

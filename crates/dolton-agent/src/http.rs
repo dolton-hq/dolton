@@ -222,17 +222,9 @@ impl Http {
             bail!("an application has the address of a product's MCP server or of a website");
         }
         // the code of an app that the team built and hosts somewhere else
-        let repo = match given(&req.repo) {
-            Some(_) if web.is_empty() => {
-                bail!("an app with a repository needs the address where it runs (web)")
-            }
-            Some(r) => crate::connector::repo_address(&r)?,
-            None => String::new(),
-        };
         let tab = Tab {
             id: format!("t{n}"),
             title,
-            folder: String::new(),
             // only a website can be imported as an app by its link
             app: req.app && !web.is_empty(),
             hosted: req.hosted,
@@ -245,7 +237,6 @@ impl Http {
             mcp_named: String::new(),
             connector,
             web,
-            repo,
             rest: Default::default(),
         };
         ws.tabs.push(tab.clone());
@@ -314,126 +305,6 @@ impl Http {
         a.ended = None;
         self.save(&ws)?;
         Ok(true)
-    }
-
-    /// The person brings a repository into the team: by its GitHub link, `owner/name`, or
-    /// a plain name. The code stays where it is.
-    pub fn add_repo(
-        &self,
-        words: &str,
-        project: &str,
-        who: &Who,
-    ) -> Result<crate::workspace::Repo> {
-        let _guard = self.trash.lock.lock().unwrap();
-        let mut ws = self.load()?;
-        let Some((name, url)) = crate::workspace::repo_of(words) else {
-            bail!("Give the repository: its GitHub link, or owner/name.");
-        };
-        if ws.repos.iter().any(|r| r.name.eq_ignore_ascii_case(&name)) {
-            bail!("The repository {name} is in the team already.");
-        }
-        // a project is a repository: with no project named, the repository starts one, with
-        // its own name ("acme/shop" is the project "shop")
-        let project = match project.trim() {
-            "" => name.rsplit('/').next().unwrap_or(&name).to_string(),
-            p => p.to_string(),
-        };
-        let folder = match ws
-            .project_names()
-            .into_iter()
-            .find(|p| p.eq_ignore_ascii_case(&project))
-        {
-            Some(p) => p,
-            None => {
-                let p: String = project.chars().take(40).collect();
-                ws.projects.push(p.clone());
-                p
-            }
-        };
-        // an id is never used again: the work of a removed repository keeps its name
-        let n = ws
-            .repos
-            .iter()
-            .filter_map(|r| r.id.trim_start_matches('r').parse::<usize>().ok())
-            .max()
-            .unwrap_or(0)
-            .max(self.repos_made());
-        let repo = crate::workspace::Repo {
-            id: format!("r{}", n + 1),
-            name,
-            url,
-            folder,
-            added_by: who.actor.clone(),
-            at: dolton_core::collab::now_rfc3339(),
-        };
-        ws.repos.push(repo.clone());
-        self.save(&ws)?;
-        let _ = self.trash.record(
-            json!({"op": "repo_added", "by": who.actor, "by_agent": who.agent, "repo": repo.name}),
-        );
-        Ok(repo)
-    }
-
-    /// How many repositories the team ever had, from the record: the next id is after it.
-    fn repos_made(&self) -> usize {
-        std::fs::read_to_string(self.dir.join(".dolton-agent/repos-made"))
-            .ok()
-            .and_then(|t| t.trim().parse().ok())
-            .unwrap_or(0)
-    }
-
-    /// The person takes a repository out of the team's list. Its code is not touched.
-    pub fn remove_repo(&self, id: &str, who: &Who) -> Result<()> {
-        let _guard = self.trash.lock.lock().unwrap();
-        let mut ws = self.load()?;
-        let Some(at) = ws.repos.iter().position(|r| r.id == id.trim()) else {
-            bail!("no repository {id:?} in the team");
-        };
-        let gone = ws.repos.remove(at);
-        let made = gone
-            .id
-            .trim_start_matches('r')
-            .parse::<usize>()
-            .unwrap_or(0);
-        let path = self.dir.join(".dolton-agent/repos-made");
-        if made > self.repos_made() {
-            let _ = std::fs::create_dir_all(path.parent().unwrap());
-            let _ = std::fs::write(&path, made.to_string());
-        }
-        self.save(&ws)?;
-        let _ = self
-            .trash
-            .record(json!({"op": "repo_removed", "by": who.actor, "by_agent": who.agent, "repo": gone.name}));
-        Ok(())
-    }
-
-    /// The person takes a project away. Only a project with no app: an app
-    /// is moved to another project, or to the trash, first.
-    pub fn remove_project(&self, name: &str) -> Result<Vec<String>> {
-        let _guard = self.trash.lock.lock().unwrap();
-        let name = name.trim();
-        let mut ws = self.load()?;
-        if !ws
-            .project_names()
-            .iter()
-            .any(|p| p.eq_ignore_ascii_case(name))
-        {
-            bail!("There is no project {name:?}.");
-        }
-        ws.projects.retain(|p| !p.eq_ignore_ascii_case(name));
-        // an application of the project stays in the team, with no project
-        for t in &mut ws.tabs {
-            if t.folder.trim().eq_ignore_ascii_case(name) {
-                t.folder.clear();
-            }
-        }
-        // a project is a repository: its repository leaves the team with it (the code is
-        // not touched, and the conversations about it stay as they are)
-        ws.repos.retain(|r| !r.folder.eq_ignore_ascii_case(name));
-        // its agents and the apps that it also showed go with it
-        ws.tidy_spaces();
-        self.save(&ws)?;
-        Ok(ws.project_names())
     }
 
     /// The program of an agent of the roster is `program`: the door said so. Nothing
@@ -536,8 +407,6 @@ pub struct NewTab {
     pub connector: Option<String>,
     /// The address of a website.
     pub web: Option<String>,
-    /// With `web`: the repository of an app that the team built and hosts there.
-    pub repo: Option<String>,
     /// With `web`: the person imports the page as an app of the team, by its link alone.
     pub app: bool,
     /// An application that lives in the workspace: it has no address of its own.
@@ -832,8 +701,6 @@ async fn get_workspace(State(h): State<Http>, who: Pass) -> Response {
     match h.load() {
         Ok(ws) => {
             let mut v = serde_json::to_value(&ws).unwrap_or(Value::Null);
-            // every project, also one that a folder of an application names
-            v["projects"] = json!(ws.project_names());
             if let Some(team) = crate::hosted::get() {
                 // a team on its own machine: no folder of this machine means anything to
                 // the people and agents who come in from their own computers
@@ -1566,110 +1433,10 @@ async fn post_connector_signout(
     }
 }
 
-/// The words of `brief.md` for a person: no title line and no comment of
-/// the template.
-fn brief_words(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("<!--") {
-        out.push_str(&rest[..at]);
-        rest = match rest[at..].find("-->") {
-            Some(end) => &rest[at + end + 3..],
-            None => "",
-        };
-    }
-    out.push_str(rest);
-    out.lines()
-        .filter(|l| l.trim() != "# Brief")
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_string()
-}
-
 #[derive(Debug, Deserialize)]
 pub struct ProjectBody {
     #[serde(default)]
     pub name: String,
-}
-
-/// `POST /api/projects/remove {name}`: the person disconnects a project from the team.
-/// Its repository leaves the team with it; its applications stay, with no project.
-async fn post_project_remove(
-    State(h): State<Http>,
-    pass: Pass,
-    Json(body): Json<ProjectBody>,
-) -> Response {
-    match blocking(move || {
-        person_only(&pass)?;
-        Ok(json!({"projects": h.remove_project(&body.name)?}))
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// The pages of one folder of notes, by name, without its front page.
-fn pages_of(folder: &Path, but: &[&str]) -> Vec<Value> {
-    let mut pages: Vec<Value> = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let stem = name.strip_suffix(".md")?.to_string();
-            if but.contains(&stem.as_str()) || !e.path().is_file() {
-                return None;
-            }
-            let text = std::fs::read_to_string(e.path()).ok()?;
-            Some(json!({"name": stem, "text": text.trim()}))
-        })
-        .collect();
-    pages.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-    pages
-}
-
-/// `GET /api/context`: what the agents of the team read before they act, for the person
-/// to see. The brief (`brief.md`, which each agent gets when it connects), the notes
-/// that the agents keep for each other (`memory/MEMORY.md` and its pages), and the
-/// folders of notes that they keep for a project or a line of work.
-async fn get_context(State(h): State<Http>) -> Response {
-    match blocking(move || {
-        let notes = h.dir.join("memory");
-        let brief = std::fs::read_to_string(h.dir.join(crate::journal::BRIEF)).unwrap_or_default();
-        let memory = std::fs::read_to_string(notes.join("MEMORY.md")).unwrap_or_default();
-        // (the claims have their own part of the Context screen)
-        let pages = pages_of(&notes, &["MEMORY", "CLAIMS", "brief"]);
-        let mut folders: Vec<Value> = std::fs::read_dir(&notes)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if !e.path().is_dir() || name.starts_with('.') || name == "archive" {
-                    return None;
-                }
-                let pages = pages_of(&e.path(), &["MEMORY"]);
-                let front = std::fs::read_to_string(e.path().join("MEMORY.md")).unwrap_or_default();
-                (!front.trim().is_empty() || !pages.is_empty())
-                    .then(|| json!({"name": name, "front": front.trim(), "pages": pages}))
-            })
-            .collect();
-        folders.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-        Ok(json!({
-            "brief": brief_words(&brief),
-            "memory": memory.trim(),
-            "pages": pages,
-            "folders": folders,
-        }))
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
 }
 
 // ------------------------------------------------------------- the inbox
@@ -2781,7 +2548,6 @@ async fn post_applications(State(h): State<Http>, pass: Pass, Json(body): Json<V
             &h,
             body["link"].as_str().unwrap_or(""),
             body["title"].as_str().unwrap_or(""),
-            body["code"].as_str().unwrap_or(""),
         )?;
         // a product that asks for no sign-in is open to the person who connected it at once
         if let (Some(signins), Ok((_, server))) = (&h.signins, crate::own_tool::sign_in_at(&h, &tab.id)) {
@@ -2822,13 +2588,6 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
     let run = blocking(move || {
         h.load()?.agent(&agent)?;
         let word = |k: &str| body[k].as_str().unwrap_or("").trim().to_string();
-        if !word("project").is_empty() {
-            let repo = h.add_repo(&word("project"), "", &Who::agent(&agent))?;
-            return Ok(json!({"text": format!(
-                "The repository {} is the project \"{}\" of the workspace now. Give project \"{}\" with ask and claim when your words are about it.",
-                repo.name, repo.folder, repo.folder
-            )}));
-        }
         if !word("make").is_empty() {
             let start = crate::kit::built_in(crate::kit::STARTER)
                 .ok_or_else(|| anyhow!("the starter is not there"))?;
@@ -2857,7 +2616,7 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
             None => (given.clone(), word("title")),
         };
         let had: Vec<String> = h.load()?.tabs.iter().map(|t| t.id.clone()).collect();
-        let tab = crate::applications::connect(&h, &link, &title, &word("code")).map_err(|e| {
+        let tab = crate::applications::connect(&h, &link, &title).map_err(|e| {
             anyhow!(
                 "{e:#} The products that connect by name: {}.",
                 crate::applications::INTEGRATIONS
@@ -3296,66 +3055,6 @@ async fn get_talk_conversations(State(h): State<Http>, pass: Pass) -> Response {
     }
 }
 
-/// The repositories of the team, each with its app (when an app of the team has the same
-/// code).
-async fn get_repos(State(h): State<Http>) -> Response {
-    match blocking(move || {
-        let ws = h.load()?;
-        let repos: Vec<Value> = ws
-            .repos
-            .iter()
-            .map(|r| {
-                let app = ws.tabs.iter().find(|t| {
-                    crate::workspace::repo_of(&t.repo)
-                        .is_some_and(|(name, _)| name.eq_ignore_ascii_case(&r.name))
-                });
-                json!({
-                    "id": r.id, "name": r.name, "url": r.url, "folder": r.folder, "at": r.at,
-                    "app": app.map(|t| json!({"id": t.id, "title": t.title})),
-                })
-            })
-            .collect();
-        Ok(json!({"repos": repos}))
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// The person brings a repository into the team (`{"repo", "project"}`), or takes one
-/// out of the list (`{"remove": "<id>"}`).
-async fn post_repos(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) -> Response {
-    let person = match &pass {
-        Some(w) => w.0.kind == "person",
-        None => crate::hosted::get().is_none(),
-    };
-    if !person {
-        return refused(anyhow!(
-            "only a person changes the repositories of the team"
-        ));
-    }
-    let by = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-    match blocking(move || {
-        if let Some(id) = body["remove"].as_str() {
-            h.remove_repo(id, &Who::person(&by))?;
-            return Ok(json!({"removed": id}));
-        }
-        let repo = h.add_repo(
-            body["repo"].as_str().unwrap_or(""),
-            body["project"].as_str().unwrap_or(""),
-            &Who::person(&by),
-        )?;
-        Ok(json!({"repo": repo}))
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
 async fn delete_session(State(h): State<Http>, UrlPath(session): UrlPath<String>) -> Response {
     let was = h.sessions.end(&session);
     Json(json!({"ended": was})).into_response()
@@ -3479,10 +3178,6 @@ pub fn router(h: Http) -> Router {
             "/api/drive/access",
             get(get_drive_access).post(post_drive_access),
         )
-        // the context, the projects and the repositories
-        .route("/api/context", get(get_context))
-        .route("/api/projects/remove", post(post_project_remove))
-        .route("/api/repos", get(get_repos).post(post_repos))
         // the MCP server over Streamable HTTP, for the agents of the team
         .route(
             "/mcp",
