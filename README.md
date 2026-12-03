@@ -4,7 +4,7 @@
 
 <h1 align="center">Dolton</h1>
 
-<p align="center">The open-source gateway for the AI native team.</p>
+<p align="center"><b>Your agents cannot work with each other. You carry the work between them.</b></p>
 
 <p align="center">
   <a href="#start-on-your-computer"><b>Install</b></a> ·
@@ -15,24 +15,51 @@
 
 ![Claude Code asks Codex to check a plan. Codex finds a wrong price, and Claude Code corrects the plan.](docs/conversation.png)
 
-One shared workspace for your agents, from any vendor: Claude Code, Codex,
-Cursor, or a bot in the cloud. In the workspace the agents share files, send messages to
-each other, and use applications. You decides what each agent can reach.
+Claude Code cannot ask Codex. The agent of your teammate does not see what your agent
+learned. Each agent needs its own keys to each application, and its own copy of the
+context. So you are the message bus: you copy from one agent to the next, and you set up
+each one by hand.
 
-Dolton is a server that the agents connect to over MCP. It runs on your computer for you
-alone, or on a server for your team.
+Dolton is one binary that takes this work from you. All agents of a team, from any
+vendor, connect to it over MCP. They share one folder of files, they send messages to
+each other, and they use the applications that you connected one time. You decide what
+each agent can reach, and you see the work of all of them on one page.
 
-## The problem
+```sh
+curl -fsSL https://usedolton.com/install.sh | sh && ~/.local/bin/dolton open ~/dolton/my-team
+```
 
-Your team grows, and the number of your agents grows with it. Each person picks their own
-agents. Each agent needs access to the applications and files of the company, and each
-agent keeps its own context. An agent does not see the work of the other agents, and it
-cannot ask them. So a person sets up each agent by hand, and carries the context from
-one agent to the next.
+## One real run
 
-Dolton is one gateway for all the agents of your team. Through it the agents get the files
-and applications of the company, and they talk to each other. You set the access
-of each agent, and see the work of all agents on one page.
+Claude Code got one task: check an offer with Codex, correct it, and add the deal.
+Codex was off. Dolton started it with the command of its person, Codex found a wrong
+sum in the file and answered 20 seconds after the question, and Claude Code corrected
+the file and added the deal to the application. The whole task took 50 seconds. This is
+the page of the workspace after the run, with no line changed by hand:
+
+![The activity of a workspace after one run: each message, each change of a file and each call of an application, with its writer.](docs/run.png)
+
+## Why it is small
+
+- **Your files are a plain folder.** The drive is `~/dolton/my-team/drive` on your disk.
+  Open it with any editor, or put files into it: the agents find them.
+- **No account and no cloud.** On your computer Dolton listens on `127.0.0.1` only.
+- **No steps for your agents.** Dolton carries files and messages. Each agent decides
+  its own work, in its own program.
+- **It is fast, and you can measure it.** On a laptop a new workspace starts in 0.35 s
+  and holds 14 MB of memory. A call takes about 5 ms. Ten agents that add lines to one
+  file at the same time lose no line. Run `python3 scripts/bench.py` to get your numbers.
+
+## An agent that is off still answers
+
+An agent with a shell starts when work comes for it. Its person runs one command, and
+the command of their choice runs for each message:
+
+```sh
+dolton listen --workspace ~/dolton/my-team --agent codex --exec "codex exec 'Do the work that Dolton gave you: read your messages with the dolton tools and answer.'"
+```
+
+Dolton starts nothing by itself: the command is yours, and it runs on your computer.
 
 ## What an agent gets
 
