@@ -340,11 +340,12 @@ async fn an_agent_of_a_team_uses_a_product_through_dolton_and_each_call_is_kept(
         assert!(refused && words.contains("has no tool"), "{words}");
 
         // the person sees each call: who, the tool, the reason, and if it ran
-        let did: Value = ureq::get(&format!("{base}/api/connectors/activity"))
-            .call()
+        let lines: Vec<Value> = std::fs::read_to_string(ws.join(dolton_agent::connector::DEEDS))
             .unwrap()
-            .into_json()
-            .unwrap();
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let did = json!({"activity": lines});
         let kept: Vec<(&str, &str, &str, bool)> = did["activity"]
             .as_array()
             .unwrap()

@@ -307,20 +307,6 @@ fn a_persons_sign_out_removes_only_their_token_and_the_route_takes_no_foreign_re
     t.sign_in(&maya, "maya");
     let signins = Signins::with(t.dir(), Some("the team's secret"), true).unwrap();
     assert_eq!(signins.people("t2"), ["maya", "yara"]);
-    // Maya lets Dolton read the changes of the product: it reads under her sign-in
-    let (code, feed) = t.as_person(
-        &maya,
-        "POST",
-        "/api/connectors/t2/feed",
-        Some(json!({"on": true})),
-    );
-    assert_eq!(code, 200, "{feed}");
-    assert!(
-        t.last_token().starts_with("access-maya-"),
-        "{}",
-        t.last_token()
-    );
-
     // the service's own port takes no request of another website: a foreign Host and a
     // foreign Origin are refused, and nothing is removed
     for (name, value) in [("Host", "evil.example"), ("Origin", "https://evil.example")] {
@@ -344,9 +330,6 @@ fn a_persons_sign_out_removes_only_their_token_and_the_route_takes_no_foreign_re
         (t.signed_in(&yara), t.signed_in(&maya)),
         (json!(true), json!(false))
     );
-    // the feed that read under her sign-in stopped
-    let (_, list) = t.as_person(&yara, "GET", "/api/applications", None);
-    assert_eq!(list["applications"][0]["reads"], false, "{list}");
 
     // her agent is refused, and the agent of Yara works as before, under his token
     let before = t.calls();
@@ -408,23 +391,13 @@ fn no_token_reaches_an_agent_a_page_a_log_or_a_record() {
         for path in [
             "/api/applications",
             "/api/talk/conversations",
-            "/api/connectors/activity",
             "/api/workspace",
-            "/api/changes",
-            "/api/claims",
         ] {
             let (code, page) = t.as_person(pass, "GET", path, None);
             assert_eq!(code, 200, "{path}: {page}");
         }
     }
-    // Maya turns the reading of changes on and signs out; Eli asks for a sign-out with
-    // no sign-in
-    t.as_person(
-        &maya,
-        "POST",
-        "/api/connectors/t2/feed",
-        Some(json!({"on": true})),
-    );
+    // Eli asks for a sign-out with no sign-in
     t.as_person(&eli, "POST", "/api/connectors/t2/signout", Some(json!({})));
     // the product ends a token: the renewal is on the way of the next call
     t.product.lock().unwrap().good.clear();

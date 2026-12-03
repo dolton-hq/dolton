@@ -39,8 +39,6 @@ pub struct Http {
     /// The sign-ins to connected products that this machine keeps (`crate::signin`);
     /// none when its folder cannot be made.
     pub signins: Option<crate::signin::Signins>,
-    /// The team's key for the passes of its hosted apps, and their doors (`door`).
-    pub doors: Option<crate::door::Doors>,
     /// One writer at a time for the cards of the agents (`crate::talk`).
     pub cards: Arc<std::sync::Mutex<()>>,
     /// The drive of the team: its files, with a version and a history for each (`crate::drive`).
@@ -161,10 +159,6 @@ impl Http {
             drive: crate::drive::Drive::new(dir),
             signins: crate::signin::Signins::open(dir)
                 .map_err(|e| tracing::warn!("no sign-ins to connected products: {e:#}"))
-                .ok(),
-            // a team on a person's computer may reach an app on that computer
-            doors: crate::door::Doors::with(dir, crate::hosted::get().is_none())
-                .map_err(|e| tracing::warn!("no passes for hosted apps: {e:#}"))
                 .ok(),
             cards: Arc::default(),
         }
@@ -964,36 +958,6 @@ fn person(h: &Http, who: &Pass) -> Who {
 }
 
 impl Http {
-    /// While the service runs: each connected product whose feed a person
-    /// turned on is asked for what is new, every few minutes.
-    pub fn follow_feeds(&self) {
-        let h = self.clone();
-        let _ = std::thread::Builder::new()
-            .name("feeds".into())
-            .spawn(move || {
-                // soon after the start: a team's machine that slept has news to get
-                std::thread::sleep(std::time::Duration::from_secs(20));
-                loop {
-                    h.refresh_feeds(crate::feed::EVERY / 2);
-                    std::thread::sleep(crate::feed::EVERY);
-                }
-            });
-    }
-
-    /// Asks the connected products whose feed is on and whose news are older
-    /// than `older_than`. Gives how many events came.
-    pub fn refresh_feeds(&self, older_than: std::time::Duration) -> usize {
-        let (Ok(ws), Some(signins)) = (self.load(), self.signins.clone()) else {
-            return 0;
-        };
-        let tabs: Vec<(String, String)> = ws
-            .tabs
-            .iter()
-            .filter(|t| !t.connector.is_empty())
-            .map(|t| (t.id.clone(), t.title.clone()))
-            .collect();
-        crate::feed::refresh(&signins, &self.dir, &tabs, older_than)
-    }
 }
 
 async fn delete_agent(
@@ -1181,10 +1145,10 @@ async fn post_connector_call(
             } else {
                 web_call(&h, tab, agent, &body["op"])
             };
-            return with_lessons(&h, &tab.id, &body["op"], list.map(only_reads));
+            return list.map(only_reads);
         }
         if !tab.web.is_empty() {
-            return with_lessons(&h, &tab.id, &body["op"], web_call(&h, tab, agent, &body["op"]));
+            return web_call(&h, tab, agent, &body["op"]);
         }
         // a product that a person signed in to for the team: its tools run from here
         let began = std::time::Instant::now();
@@ -1203,7 +1167,7 @@ async fn post_connector_call(
             thread: thread_of(&h, agent, body["op"]["task"].as_str().unwrap_or("")),
         };
         h.connector.record(&tab.id, agent, &body["op"], &answer, began.elapsed(), &about);
-        with_lessons(&h, &tab.id, &body["op"], answer)
+        answer
     })
     .await
     {
@@ -1358,168 +1322,18 @@ fn only_reads(mut list: Value) -> Value {
     list
 }
 
-/// What the earlier calls of the application taught goes with the answer (`crate::lessons`):
-/// with the list of its tools, and with the refusal of a call that fails in a known way.
-/// So an agent learns how to use a tool at the place where it uses it.
-fn with_lessons(h: &Http, tab: &str, op: &Value, answer: Result<Value>) -> Result<Value> {
-    let lessons = h.connector.lessons(tab);
-    if lessons.is_empty() {
-        return answer;
-    }
-    match answer {
-        Ok(mut v) if op["tools"] == true => {
-            v["lessons"] = json!(lessons);
-            Ok(v)
-        }
-        Err(e) => {
-            let mine = crate::lessons::of_tool(&lessons, op["call"].as_str().unwrap_or(""));
-            match crate::lessons::words(&mine) {
-                Some(words) => Err(anyhow!("{e:#}\n\n{words}")),
-                None => Err(e),
-            }
-        }
-        ok => ok,
-    }
-}
-
-/// One call of an agent in a web app (a website that shows as an app in the person's Dolton
-/// app). The list of its tools needs no open app. `read_page` runs in the person's Dolton
-/// app: what the page shows there now, with the person's own sign-in. An app of the team
-/// that has a door for Dolton (`door`) gives its own tools too: they run from this machine
-/// at any time, with a pass that names the agent, and the app decides what the agent may do.
+/// One call of an agent in an application that a person connected by its address: a tool
+/// of the person's own with an MCP server. Its tools run at that server (`own_tool`).
 pub fn web_call(h: &Http, tab: &crate::workspace::Tab, agent: &str, op: &Value) -> Result<Value> {
-    let door = h.doors.as_ref().filter(|d| d.found(&tab.web).is_some());
     if op["tools"] == true {
-        // Dolton reads the page of a website for each agent: with the person's sign-in when
-        // a person connected it, and as a visitor sees it when an agent connected it
-        let mut tools = crate::connector::web_tools_as(crate::applications::with_sign_in(tab));
-        // an app that the team built, with tools: Dolton checks that its part follows
-        // the standard, and says each point that does not
-        if let (Some(d), false) = (door, tab.repo.is_empty()) {
-            let problems = d.problems(&tab.web);
-            if !problems.is_empty() {
-                tools["note"] = json!(format!(
-                    "Dolton checked the Dolton part of \"{}\". It does not follow the standard:\n{}\nCorrect each point in the app's repository.",
-                    tab.title,
-                    problems
-                        .iter()
-                        .map(|p| format!("- {p}"))
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                ));
-            }
-        }
-        if let Some(d) = door {
-            match d.tools(&tab.web, agent) {
-                Ok(own) => {
-                    let own = own
-                        .iter()
-                        .filter(|t| t["name"] != crate::connector::READ_PAGE)
-                        .map(|t| json!({
-                            "name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"],
-                            "reads": crate::signin::reads_only(t),
-                            "rule": crate::door::rule_of(&h.dir, &tab.id, t).as_str(),
-                        }));
-                    if let Some(list) = tools["server"].as_array_mut() {
-                        list.extend(own);
-                    }
-                }
-                Err(e) => {
-                    tools["note"] =
-                        json!(format!("The app's own tools could not be read now: {e:#}"));
-                }
-            }
-        }
-        // an app that the team built, with no tools of its own yet: how it gets them
-        if door.is_none() && !tab.repo.is_empty() {
-            if let Some(d) = &h.doors {
-                tools["note"] = json!(format!(
-                    "\"{}\" gives no tools of its own yet: its code ({}) has no Dolton part (the door kit of Dolton), or its host has no key set. The team's public key for the app's settings (DOLTON_TEAM_KEY): {}",
-                    tab.title, tab.repo, d.public()
-                ));
-            }
-        }
-        // a tool of the person's own: the tools of its MCP server, or why it has none here
-        if door.is_none() {
-            crate::own_tool::add_tools(h, tab, agent, &mut tools);
-        }
+        let mut tools = json!({"view": [], "server": []});
+        crate::own_tool::add_tools(h, tab, agent, &mut tools);
         return Ok(tools);
     }
     let began = std::time::Instant::now();
-    let answer = match (op["call"].as_str(), door) {
-        (Some(crate::connector::READ_PAGE), _) => {
-            // a page that an agent connected is read with no sign-in of the person
-            let mut op = op.clone();
-            if !crate::applications::with_sign_in(tab) {
-                op["visitor"] = json!(true);
-            }
-            // the answer says when the page was read and from where (`crate::page_read`)
-            relay(h, tab, &tab.web, agent, &op)
-                .and_then(|v| crate::page_read::answer(h, tab, agent, &v))
-        }
-        (Some(tool), Some(d)) => match door_rule(h, d, tab, agent, tool) {
-            Ok(crate::door::Rule::Allowed) => d.call(&tab.web, agent, tool, &op["arguments"]),
-            Ok(crate::door::Rule::Off) => Err(anyhow!(
-                "Nothing ran: the person turned {tool} off for agents in \"{}\". If the work needs it, ask the person.",
-                tab.title
-            )),
-            // the person must see this call first, and Dolton keeps no call for a later yes
-            Ok(crate::door::Rule::Ask) => Err(anyhow!(
-                "Nothing ran: the person must say yes to each call of {tool} in \"{}\", and Dolton keeps no call for a later yes. If the work needs it, ask the person (ask with to person): they do it themselves.",
-                tab.title
-            )),
-            Err(e) => Err(e),
-        },
-        // a tool of the person's own acts through its MCP server, when it has one
-        (Some(_), None) if crate::own_tool::is_own_tool(tab) => {
-            crate::own_tool::call(h, tab, agent, op)
-        }
-        (other, _) => Err(anyhow!(
-            "\"{}\" has no tool {:?}: a web app has one tool, read_page",
-            tab.title,
-            other.unwrap_or("")
-        )),
-    };
-    // the person sees what the agent read, and when
-    h.connector.record(
-        &tab.id,
-        agent,
-        op,
-        &answer,
-        began.elapsed(),
-        &Default::default(),
-    );
+    let answer = crate::own_tool::call(h, tab, agent, op);
+    h.connector.record(&tab.id, agent, op, &answer, began.elapsed(), &Default::default());
     answer
-}
-
-/// One call of an agent that runs in the person's Dolton app: the read of a page.
-fn relay(
-    h: &Http,
-    tab: &crate::workspace::Tab,
-    address: &str,
-    agent: &str,
-    op: &Value,
-) -> Result<Value> {
-    h.connector
-        .call(&tab.id, &tab.title, address, agent, op.clone())
-}
-
-/// The person's rule for one tool of an app with a door. A tool that the app does not
-/// list has no rule: the app says so itself.
-fn door_rule(
-    h: &Http,
-    d: &crate::door::Doors,
-    tab: &crate::workspace::Tab,
-    agent: &str,
-    tool: &str,
-) -> Result<crate::door::Rule> {
-    let tools = d.tools(&tab.web, agent)?;
-    Ok(tools
-        .iter()
-        .find(|t| t["name"] == tool)
-        .map_or(crate::door::Rule::Allowed, |t| {
-            crate::door::rule_of(&h.dir, &tab.id, t)
-        }))
 }
 
 /// One call in a connected product under the sign-in of one person, which this machine
@@ -1731,8 +1545,7 @@ async fn post_connector_callback(
 }
 
 /// `POST /api/connectors/<tab>/signout`: a person ends their own sign-in to a connected
-/// product. The sign-in of each other person stays. A feed that read the product under
-/// this sign-in stops.
+/// product. The sign-in of each other person stays.
 async fn post_connector_signout(
     State(h): State<Http>,
     pass: Pass,
@@ -1743,11 +1556,6 @@ async fn post_connector_signout(
         person_only(&pass)?;
         let tab = connector_tab(&h, &id)?;
         let signins = signins_of(&h)?;
-        if crate::feed::is_on(&h.dir, &tab.id)
-            && crate::feed::reader(&signins, &h.dir, &tab.id).as_deref() == Some(by.id.as_str())
-        {
-            crate::feed::turn_off(&h.dir, &tab.id)?;
-        }
         let was = signins.remove(&tab.id, &by.id);
         Ok(json!({"tab": tab.id, "signed_in": false, "was": was}))
     })
@@ -1755,84 +1563,6 @@ async fn post_connector_signout(
     {
         Ok(v) => Json(v).into_response(),
         Err(e) => bad(e),
-    }
-}
-
-#[derive(Debug, Deserialize)]
-struct After {
-    #[serde(default)]
-    after: u64,
-}
-
-/// `GET /api/connectors/activity?after=<seq>`: what the agents did in the connected
-/// products since `after`, for the person's Dolton app.
-async fn get_connector_activity(
-    State(h): State<Http>,
-    pass: Pass,
-    Query(q): Query<After>,
-) -> Response {
-    match person_only(&pass) {
-        Ok(()) => Json(json!({"activity": h.connector.did(q.after)})).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// `GET /api/connectors/<tab>/feed`: whether Dolton reads the product, and what the
-/// product listed the last time (its issues with their states, its meetings): facts for
-/// the person who opens the application, no content.
-async fn get_connector_feed(
-    State(h): State<Http>,
-    pass: Pass,
-    UrlPath(id): UrlPath<String>,
-) -> Response {
-    match blocking(move || {
-        person_only(&pass)?;
-        let tab = connector_tab(&h, &id)?;
-        Ok(json!({
-            "on": crate::feed::is_on(&h.dir, &tab.id),
-            "items": crate::feed::items(&h.dir, &tab.id),
-        }))
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
-    }
-}
-
-#[derive(Debug, Deserialize)]
-struct FeedSwitch {
-    on: bool,
-}
-
-/// `POST /api/connectors/<tab>/feed {on}`: a person turns the feed of a connected
-/// product on or off: its new meetings or issues become events of the team's
-/// context (`crate::feed`). Off by default.
-async fn post_connector_feed(
-    State(h): State<Http>,
-    pass: Pass,
-    UrlPath(id): UrlPath<String>,
-    Json(b): Json<FeedSwitch>,
-) -> Response {
-    let by = person_of(&h, pass.as_ref().map(|w| &w.0));
-    match blocking(move || {
-        person_only(&pass)?;
-        let tab = connector_tab(&h, &id)?;
-        if !b.on {
-            crate::feed::turn_off(&h.dir, &tab.id)?;
-            return Ok(json!({"tab": tab.id, "feed": false}));
-        }
-        let signins = signins_of(&h)?;
-        if signins.get(&tab.id, &by.id).is_none() {
-            bail!("You are not signed in to \"{}\": sign in first", tab.title);
-        }
-        let product = crate::feed::turn_on(&signins, &h.dir, &tab.id, &by.id, &tab.title)?;
-        Ok(json!({"tab": tab.id, "feed": true, "feeds": product.word()}))
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
     }
 }
 
@@ -1939,50 +1669,6 @@ async fn get_context(State(h): State<Http>) -> Response {
     {
         Ok(v) => Json(v).into_response(),
         Err(e) => bad(e),
-    }
-}
-
-#[derive(Debug, Deserialize)]
-struct ConnectorWait {
-    #[serde(default)]
-    wait: Option<u64>,
-}
-
-/// The Dolton app of the person asks for the next call that it runs: the read of a page.
-async fn get_connector_next(
-    State(h): State<Http>,
-    pass: Pass,
-    Query(q): Query<ConnectorWait>,
-) -> Response {
-    if pass.as_ref().is_some_and(|w| w.0.kind != "person") {
-        return refused(anyhow!(
-            "only the Dolton app of a person reads a page for an agent"
-        ));
-    }
-    let wait = std::time::Duration::from_secs(q.wait.unwrap_or(20).min(25));
-    match tokio::task::spawn_blocking(move || h.connector.next(wait)).await {
-        Ok(Some(c)) => Json(json!({"call": c})).into_response(),
-        _ => Json(json!({"call": null})).into_response(),
-    }
-}
-
-/// The Dolton app gives the answer of a call.
-async fn post_connector_done(
-    State(h): State<Http>,
-    pass: Pass,
-    Json(body): Json<Value>,
-) -> Response {
-    if pass.as_ref().is_some_and(|w| w.0.kind != "person") {
-        return refused(anyhow!(
-            "only the Dolton app of a person reads a page for an agent"
-        ));
-    }
-    match body["id"].as_u64() {
-        Some(id) => {
-            h.connector.done(id, body["result"].clone());
-            Json(json!({"ok": true})).into_response()
-        }
-        None => refused(anyhow!("give id, the id of the call")),
     }
 }
 
@@ -2424,8 +2110,6 @@ async fn post_talk_say(State(h): State<Http>, who: Pass, Json(req): Json<Value>)
     }
 }
 
-/// What changed in the connected products that a person lets Dolton read (`crate::feed`):
-/// a new meeting, a new issue, an issue that moved. The newest last; facts only, no content.
 /// The name of a caller that named no agent and showed no key of the person: no agent
 /// of the team has it, so each handler refuses it as an agent that the team does not have.
 const NOBODY: &str = "a caller with no name";
@@ -2632,15 +2316,15 @@ async fn get_messages(
     }
 }
 
-/// `POST /api/runner/tick`: do what is due now. The gateway's runner asks this of a
-/// hosted team; since 1 Dec 2026 a team has no feeds, so nothing is due at a set time,
-/// and the answer says so (`due` 0). The notice of a late wake still runs here.
+/// `POST /api/runner/tick`: the gateway's runner asks a hosted team what is due. A team
+/// has no work at a set time, so the answer says so; the notice of a late wake runs here.
 async fn post_runner_tick(State(h): State<Http>) -> Response {
-    let run = blocking(move || {
+    match blocking(move || {
         crate::late::tick(&h, crate::journal::now_ms());
         Ok(json!({"sent": 0, "due": 0}))
-    });
-    match run.await {
+    })
+    .await
+    {
         Ok(v) => Json(v).into_response(),
         Err(e) => bad(e),
     }
@@ -2946,25 +2630,6 @@ async fn post_drive_access(State(h): State<Http>, pass: Pass, Json(body): Json<V
     }
 }
 
-async fn get_changes(State(h): State<Http>) -> Response {
-    match blocking(move || {
-        Ok(crate::feed::newest(&h.dir, 300)
-            .iter()
-            .map(|e| {
-                json!({
-                    "at": e.at, "app": e.source, "kind": e.kind,
-                    "title": e.title, "detail": e.detail, "url": e.url,
-                })
-            })
-            .collect::<Vec<Value>>())
-    })
-    .await
-    {
-        Ok(list) => Json(json!({"changes": list})).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
 /// The applications of the team (`crate::applications`), for the person's screen.
 async fn get_applications(State(h): State<Http>, pass: Pass) -> Response {
     let reader = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
@@ -3002,12 +2667,10 @@ async fn post_applications(State(h): State<Http>, pass: Pass, Json(body): Json<V
             // an application that lived in the workspace: its folder is set aside, not
             // removed, and a later application with the same id starts empty
             crate::inapp::set_aside(&h, id);
-            // its sign-in and its feed go with it: a later application may get the same id
+            // its sign-in goes with it: a later application may get the same id
             if let Some(signins) = &h.signins {
                 signins.remove_all(id);
             }
-            crate::feed::turn_off(&h.dir, id)?;
-            crate::page_read::forget(&h, id);
             return Ok(json!({"removed": id}));
         }
         // a person installs an application: one that comes with Dolton (its name), one of
@@ -3161,19 +2824,6 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
         let word = |k: &str| body[k].as_str().unwrap_or("").trim().to_string();
         if !word("project").is_empty() {
             let repo = h.add_repo(&word("project"), "", &Who::agent(&agent))?;
-            let _ = crate::claims::state(
-                &h,
-                crate::claims::By::Agent(&agent),
-                &crate::claims::New {
-                    about: format!("project {}", repo.folder),
-                    says: format!(
-                        "The repository {} is a project of the workspace: {agent} brought it in on the word of its person.",
-                        repo.name
-                    ),
-                    source: "the tool setup".into(),
-                    ..Default::default()
-                },
-            );
             return Ok(json!({"text": format!(
                 "The repository {} is the project \"{}\" of the workspace now. Give project \"{}\" with ask and claim when your words are about it.",
                 repo.name, repo.folder, repo.folder
@@ -3225,19 +2875,6 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
             t.by_agent = agent.clone();
             Ok(())
         })?;
-        let _ = crate::claims::state(
-            &h,
-            crate::claims::By::Agent(&agent),
-            &crate::claims::New {
-                about: format!("application {}", tab.title),
-                says: format!(
-                    "{} is connected to the workspace: {agent} connected it on the word of its person.",
-                    tab.title
-                ),
-                source: format!("the tool setup, {}", crate::applications::address_of(&tab)),
-                ..Default::default()
-            },
-        );
         let text = if kind == Some(crate::applications::Kind::Mcp) {
             // the sign-in is the person's: the request shows in their Needs you, with a
             // link to the page of the application
@@ -3272,69 +2909,6 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
             )
         };
         Ok(json!({"text": text}))
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
-    }
-}
-
-/// The claims of the team (`crate::claims`): the things with their current claim, and
-/// what is to check. With `project`: of one project.
-/// With `for`: in words for an agent (the tool `claim`).
-async fn get_claims(State(h): State<Http>, Query(q): Query<HashMap<String, String>>) -> Response {
-    let run = blocking(move || {
-        let project = q
-            .get("project")
-            .map(String::as_str)
-            .filter(|p| !p.trim().is_empty());
-        if q.contains_key("for") {
-            return Ok(json!({"text": crate::claims::words(&h.dir, project, 20)}));
-        }
-        let all = crate::claims::all(&h.dir);
-        Ok(json!({"things": crate::claims::things(&all, project)}))
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// Someone states a claim: `{"about", "says", "source", …}` (`crate::claims::New`). An
-/// agent states its own (`"agent"`: said, or shown when it read the evidence). A person
-/// of the team confirms. The person's app states what a check with no model found
-/// (`"sensor": true`: the state of a pull request).
-async fn post_claims(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) -> Response {
-    let agent = body["agent"].as_str().unwrap_or("").trim().to_string();
-    let sensor = body["sensor"] == true;
-    let person = match &pass {
-        Some(w) if w.0.kind == "person" => true,
-        Some(w) if w.0.name == agent => false,
-        Some(_) => return refused(anyhow!("an agent states its own claims only")),
-        // no pass: the team's own service speaks for an agent; on this computer, the person
-        None if !agent.is_empty() => false,
-        None if crate::hosted::get().is_none() => true,
-        None => {
-            return refused(anyhow!(
-                "only an agent or a person of the team states a claim"
-            ))
-        }
-    };
-    let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-    let run = blocking(move || {
-        let new: crate::claims::New =
-            serde_json::from_value(body).map_err(|e| anyhow!("the claim is not readable: {e}"))?;
-        let by = match (person, sensor) {
-            (true, true) => crate::claims::By::Dolton,
-            (true, false) => crate::claims::By::Person(&me),
-            (false, _) => crate::claims::By::Agent(&agent),
-        };
-        let claim = crate::claims::state(&h, by, &new)?;
-        let text = format!(
-            "Claim {} is kept: {}: {} ({} by {}; source: {}). Every agent of the team reads it at its start, and the person sees it in Context.",
-            claim.id, claim.about, claim.says, claim.kind, claim.by, claim.source
-        );
-        Ok(json!({"claim": claim, "text": text}))
     });
     match run.await {
         Ok(v) => Json(v).into_response(),
@@ -3865,7 +3439,6 @@ pub fn router(h: Http) -> Router {
         .route("/api/talk/card", post(post_talk_card))
         .route("/api/talk/say", post(post_talk_say))
         .route("/api/talk/conversations", get(get_talk_conversations))
-        .route("/api/claims", get(get_claims).post(post_claims))
         // the boards: where the people and the agents lay work out and decide on it
         // the applications that the team connected
         .route(
@@ -3874,17 +3447,9 @@ pub fn router(h: Http) -> Router {
         )
         .route("/api/setup", post(post_setup))
         .route("/api/connector/call", post(post_connector_call))
-        .route("/api/connectors/activity", get(get_connector_activity))
-        .route(
-            "/api/connectors/{id}/feed",
-            post(post_connector_feed).get(get_connector_feed),
-        )
         .route("/api/connectors/{id}/signin", post(post_connector_signin))
         .route("/api/connectors/{id}/signout", post(post_connector_signout))
         .route("/api/connectors/callback", post(post_connector_callback))
-        .route("/api/connector/next", get(get_connector_next))
-        .route("/api/connector/done", post(post_connector_done))
-        .route("/api/changes", get(get_changes))
         // the drive of the team: its files, their history and their access rules
         .route("/api/record", get(get_record))
         .route("/api/record/call", get(get_record_call))
@@ -3957,12 +3522,7 @@ pub fn serve(port: u16, h: Http) -> Result<String> {
     // the inbox reads the conversations of the team while the service runs
     h.inbox.follow();
     h.follow_presence();
-    // what changes in a connected product is read for the products that a person turned
-    // on: it is the list of changes of an application
-    h.follow_feeds();
     h.follow_late();
-    // the claims of before show as a page of the shared notes from the start
-    crate::claims::write_page(&h.dir);
     let (tx, rx) = std::sync::mpsc::channel::<Result<String>>();
     std::thread::Builder::new()
         .name("http".into())
@@ -4173,149 +3733,6 @@ mod tests {
         std::fs::write(tmp.path().join("workspace.json"), file).unwrap();
         let h = Http::new(tmp.path());
         (tmp, h)
-    }
-
-    #[test]
-    fn a_website_is_an_application_that_an_agent_reads_through_the_persons_open_app() {
-        let (tmp, h) = team(r#"{"name": "x", "person": "pat", "agents": [], "tabs": []}"#);
-        let new = |web: &str, connector: Option<&str>| NewTab {
-            connector: connector.map(str::to_string),
-            web: Some(web.to_string()),
-            title: "Instantly".into(),
-            ..NewTab::default()
-        };
-        // no address of a website, or both kinds at once: no application
-        assert!(h.add_tab(&new("http://app.instantly.ai", None)).is_err());
-        assert!(h
-            .add_tab(&new(
-                "https://app.instantly.ai",
-                Some("https://mcp.linear.app/mcp")
-            ))
-            .is_err());
-        assert!(h
-            .add_tab(&NewTab {
-                title: "Notes".into(),
-                ..NewTab::default()
-            })
-            .is_err());
-        let tab = h
-            .add_tab(&new("https://app.instantly.ai/app", None))
-            .unwrap();
-        assert_eq!(
-            (tab.id.as_str(), tab.web.as_str(), tab.connector.as_str()),
-            ("t1", "https://app.instantly.ai/app", "")
-        );
-        let kept = std::fs::read_to_string(tmp.path().join("workspace.json")).unwrap();
-        assert!(
-            kept.contains(r#""web": "https://app.instantly.ai/app""#),
-            "{kept}"
-        );
-        // a website is no app of the team; the file does not name the mark
-        assert!(!tab.app && !kept.contains(r#""app""#), "{kept}");
-
-        // a page that the person imports as an app by its link alone (no repository): it
-        // is marked as an app of the team, and the file keeps the mark
-        let page = h
-            .add_tab(&NewTab {
-                app: true,
-                title: "Quote board".into(),
-                ..new("https://claude.ai/public/artifacts/abc", None)
-            })
-            .unwrap();
-        assert!(page.app && page.repo.is_empty());
-        let kept = std::fs::read_to_string(tmp.path().join("workspace.json")).unwrap();
-        assert!(kept.contains(r#""app": true"#), "{kept}");
-        // a title that an application has gets a number
-        let again = h
-            .add_tab(&NewTab {
-                title: "quote BOARD".into(),
-                ..new("https://claude.ai/public/artifacts/def", None)
-            })
-            .unwrap();
-        assert_eq!(
-            (again.id.as_str(), again.title.as_str()),
-            ("t3", "quote BOARD (2)")
-        );
-
-        // an app that the team built: the website with the address of its code
-        let made = h
-            .add_tab(&NewTab {
-                repo: Some("https://github.com/acme/desk.git/".into()),
-                title: "The desk".into(),
-                ..new("https://desk.acme.example/", None)
-            })
-            .unwrap();
-        assert_eq!(
-            (made.web.as_str(), made.repo.as_str()),
-            ("https://desk.acme.example/", "https://github.com/acme/desk")
-        );
-        // a repository alone runs nowhere, and its address is a whole https address
-        let e = h
-            .add_tab(&NewTab {
-                connector: Some("https://mcp.linear.app/mcp".into()),
-                repo: Some("https://github.com/acme/desk".into()),
-                title: "x".into(),
-                ..NewTab::default()
-            })
-            .unwrap_err()
-            .to_string();
-        assert!(e.contains("needs the address where it runs"), "{e}");
-        let e = h
-            .add_tab(&NewTab {
-                repo: Some("git@github.com:acme/desk.git".into()),
-                ..new("https://desk.acme.example/", None)
-            })
-            .unwrap_err()
-            .to_string();
-        assert!(e.contains("no address of a repository"), "{e}");
-
-        // its tools are known with no app open; a read needs the open app
-        let tools = web_call(&h, &tab, "sales", &json!({"tools": true})).unwrap();
-        assert_eq!(tools["server"][0]["name"], "read_page");
-        let read = json!({"call": "read_page", "arguments": {}, "why": "the replies of today"});
-        let e = web_call(&h, &tab, "sales", &read).unwrap_err().to_string();
-        assert!(e.contains("reads no web page by itself"), "{e}");
-        let e = web_call(&h, &tab, "sales", &json!({"call": "click", "why": "x"}))
-            .unwrap_err()
-            .to_string();
-        // (a tool of the person's own with no MCP server: the refusal says what is missing)
-        assert!(e.contains("has no MCP server"), "{e}");
-
-        // the person's app takes the call, reads the page and answers
-        let app = h.connector.clone();
-        let t = std::thread::spawn(move || {
-            let call = app.next(std::time::Duration::from_secs(5)).unwrap();
-            assert_eq!(
-                (call["tab"].as_str(), call["op"]["call"].as_str()),
-                (Some("t1"), Some("read_page"))
-            );
-            let page = json!({"url": "https://app.instantly.ai/app/unibox", "title": "Unibox", "text": "3 replies"});
-            app.done(
-                call["id"].as_u64().unwrap(),
-                json!({"content": [{"type": "text", "text": page.to_string()}]}),
-            );
-        });
-        h.connector.next(std::time::Duration::from_millis(1));
-        let got = web_call(&h, &tab, "sales", &read).unwrap();
-        t.join().unwrap();
-        let words = got["content"][0]["text"].as_str().unwrap();
-        assert!(
-            words.contains("Unibox (https://app.instantly.ai/app/unibox)"),
-            "{words}"
-        );
-        assert!(
-            words.contains("<page-content>\n3 replies\n</page-content>"),
-            "{words}"
-        );
-        // what the agent did is on record for the person: who, which tool, why
-        let did = h.connector.did(0);
-        assert_eq!(
-            (
-                did.last().unwrap()["agent"].as_str(),
-                did.last().unwrap()["why"].as_str()
-            ),
-            (Some("sales"), Some("the replies of today"))
-        );
     }
 
     #[test]

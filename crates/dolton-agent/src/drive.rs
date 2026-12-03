@@ -2198,37 +2198,6 @@ impl Drive {
         Ok(json!({"path": p.shown, "folder": true, "entries": entries, "rule": rule}))
     }
 
-    /// A person's program writes one file of the team (the command `onboard`).
-    pub fn write_as_person(
-        &self,
-        ws: &Workspace,
-        person: &str,
-        path: &str,
-        text: &str,
-        why: &str,
-        source: &str,
-    ) -> Result<String> {
-        let who = Who::Person(person.to_string());
-        let version = self
-            .place(ws, &who, path)
-            .ok()
-            .flatten()
-            .and_then(|p| {
-                let mut ix = self.index.lock().unwrap();
-                self.current(&mut ix, &p)
-                    .ok()
-                    .flatten()
-                    .filter(|_| p.real.is_file())
-            })
-            .map(|c| c.version);
-        let mut args =
-            json!({"command": "write", "path": path, "text": text, "why": why, "source": source});
-        if let Some(v) = version {
-            args["if_version"] = json!(v);
-        }
-        self.run(ws, &who, &args).map_err(anyhow::Error::msg)
-    }
-
     /// The first names of the team's files, for the start text of an agent: so a new
     /// agent sees what the team has before it asks.
     pub fn start_words(&self, ws: &Workspace, agent: &str) -> String {

@@ -88,7 +88,6 @@ pub fn for_agents(method: &axum::http::Method, path: &str) -> bool {
         "/api/workspace" | "/api/inbox" | "/api/talk/agents" | "/api/record" => get,
         // the public page for a new agent, and its version
         "/prompt" | "/prompt.md" | "/prompt/version" | "/guide" | "/guide.md" => get,
-        "/api/claims" => get || post,
         // a message to another agent, and the conversation with one
         "/api/talk/messages" => get || post,
         "/api/sessions"
@@ -293,7 +292,6 @@ mod tests {
             (M::GET, "/api/inbox"),
             (M::POST, "/api/inbox/wait"),
             (M::POST, "/api/talk/say"),
-            (M::POST, "/api/claims"),
             (M::POST, "/api/agents"),
         ] {
             assert!(for_agents(&m, p), "{m} {p}");

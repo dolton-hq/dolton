@@ -276,7 +276,7 @@ pub const WOKEN_AT_A_TEAM: &str = "You were woken because a thing waits for you 
 /// `reply` stays listed while the Dolton app of before has its chat box: a person's words
 /// from there reach an agent as a conversation, and the agent needs a way to answer. It
 /// leaves with that chat box.
-pub const OLD_NAMES: [&str; 3] = ["memory", "claim", "ask"];
+pub const OLD_NAMES: [&str; 2] = ["memory", "ask"];
 
 /// What the old tool memory answers for a note of the team.
 const TEAM_NOTES: &str = "The notes of the team are files: read and change them with the tool files, under /drive/notes, where the access rules of your person hold. The tool memory keeps only your own notes, under /memories/agent.";
@@ -658,8 +658,6 @@ impl Session {
         add(ws
             .as_ref()
             .and_then(|w| crate::consent::start_line(&self.dir, w, &self.agent)));
-        // what the team holds as true, with what is to check first
-        add(crate::claims::start_words(&self.dir));
         // the context that every agent of the team gets: the person's own words
         let brief = journal::brief_lines(&self.dir, 12);
         add((!brief.is_empty()).then(|| {
@@ -735,23 +733,8 @@ impl Session {
             ),
         ];
         out.push(tool(
-            "claim",
-            "The claims of the team: what it holds as true, each with its date and its source. With no words: read them (project: of one project). With about, says and source: state one. State a claim when you finish a thing, find a fact, or a date or a state changes: one sentence about one thing. Your own word is kept as said; with shown true it is what you read in evidence (a record, a pull request, a file, notes of a meeting). When your evidence does not agree with a claim of the list, give on (its id) and holds false. For a fact from a page that you read through Dolton (read_page), give from: the claim keeps the address of the page as its source and the time of your read as its date.",
-            json!({
-                "about": {"type": "string", "description": "The thing, in a few words: launch date, price table on /prices. The same words as the claim of before, when you say more about the same thing."},
-                "says": {"type": "string", "description": "One sentence about it, in 400 characters at most."},
-                "source": {"type": "string", "description": "Where it comes from: pull request 41, record of the customer in the CRM, notes of the meeting of 14 Nov, my work in conversation ws#5."},
-                "project": {"type": "string", "description": "The project that it is about, or the project whose claims you read."},
-                "shown": {"type": "boolean", "description": "True when you read it in evidence; false when it is your own word."},
-                "link": {"type": "string", "description": "The web address of the evidence, when it has one."},
-                "on": {"type": "string", "description": "The id of a claim that your evidence is about."},
-                "holds": {"type": "boolean", "description": "With on: true when that claim holds, false when it does not."},
-                "from": {"type": "string", "description": "The application whose page you read with read_page. Dolton sets source, link and the date from your last read of it: give no source."}}),
-            &[],
-        ));
-        out.push(tool(
             "setup",
-            "Set up the workspace when your person asks you to. onboard: the steps that set a whole firm up (its documents into the drive, its tools connected). connect: bring an application in, by its link (a website, a GitHub repository, an MCP server) or by the name of a product of the list (Linear, Notion, Granola and others). make: make a new application that lives in the workspace (its name): the workspace is its host, you write its page and its records with its tools, and it needs no server of its own. install: install an application in the workspace, by the name of one that comes with Dolton (deals, customers) or by the address of a repository on GitHub that holds one. project: bring a GitHub repository in as a project (owner/name). invite: get the words that bring a new agent in (its program: claude-code, grok-bot, codex, cursor or other). The person sees each act. A sign-in to a product and the yes for a new agent stay with the person: Dolton asks them.",
+            "Set up the workspace when your person asks you to. connect: bring an application in, by its link (a website, a GitHub repository, an MCP server) or by the name of a product of the list (Linear, Notion, Granola and others). make: make a new application that lives in the workspace (its name): the workspace is its host, you write its page and its records with its tools, and it needs no server of its own. install: install an application in the workspace, by the name of one that comes with Dolton (deals, customers) or by the address of a repository on GitHub that holds one. project: bring a GitHub repository in as a project (owner/name). invite: get the words that bring a new agent in (its program: claude-code, grok-bot, codex, cursor or other). The person sees each act. A sign-in to a product and the yes for a new agent stay with the person: Dolton asks them.",
             json!({
                 "connect": {"type": "string", "description": "The link of the application, or the name of a product of the list."},
                 "make": {"type": "string", "description": "The name of a new application that lives in the workspace."},
@@ -759,8 +742,7 @@ impl Session {
                 "title": {"type": "string", "description": "With connect: the name of the application for people, when the link does not give a good one."},
                 "code": {"type": "string", "description": "With connect of a website that the team built: the GitHub repository of its code."},
                 "project": {"type": "string", "description": "A GitHub repository, as owner/name or its link."},
-                "invite": {"type": "string", "description": "The program of the new agent: claude-code, grok-bot, codex, cursor or other."},
-                "onboard": {"type": "boolean", "description": "True: the steps that set a firm up in Dolton (read its documents, write how it works into the drive, connect its tools). Do them when your person asks you to set the firm up."}}),
+                "invite": {"type": "string", "description": "The program of the new agent: claude-code, grok-bot, codex, cursor or other."}}),
             &[],
         ));
         out.push(tool(
@@ -889,7 +871,6 @@ impl Session {
             "ask" => self.talk_ask(args),
             "feed" => error(FEED_LEFT.to_string()),
             "reply" => self.talk_reply(args),
-            "claim" => self.talk_claim(args),
             "setup" => self.talk_setup(args),
             "memory" => self.memory(args),
             // a message to another agent, or the conversation with one
@@ -1068,41 +1049,6 @@ impl Session {
         self.talk("GET", &format!("/api/talk/agents?for={}", self.agent), None)
     }
 
-    /// `claim`: the claims of the team in words, or this agent states one.
-    fn talk_claim(&self, args: &Value) -> Value {
-        let s = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
-        if s("about").is_empty() && s("says").is_empty() && args["on"].is_null() {
-            const KNOWN: [&str; 9] = [
-                "about", "says", "source", "project", "shown", "link", "on", "holds", "from",
-            ];
-            if let Some(odd) = args
-                .as_object()
-                .and_then(|o| o.keys().find(|k| !KNOWN.contains(&k.as_str())))
-            {
-                return error(format!(
-                    "claim has no input {odd}. To state a claim give about (the thing, in a few words), says (one sentence) and source (where it comes from). With no input it gives the list."
-                ));
-            }
-            let project: String =
-                url::form_urlencoded::byte_serialize(s("project").as_bytes()).collect();
-            return self.talk(
-                "GET",
-                &format!("/api/claims?for={}&project={project}", self.agent),
-                None,
-            );
-        }
-        let mut body = args.clone();
-        if !body.is_object() {
-            body = json!({});
-        }
-        body["agent"] = json!(self.agent);
-        // an agent never states as a sensor or as a person
-        if let Some(o) = body.as_object_mut() {
-            o.remove("sensor");
-        }
-        self.talk("POST", "/api/claims", Some(body))
-    }
-
     /// `ask`: a message to another agent, or more words on a conversation.
     /// `setup`: the agent sets up the workspace on the word of its person: an application,
     /// a project, or the words that bring a new agent in.
@@ -1110,15 +1056,6 @@ impl Session {
         let s = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
         if !s("invite").is_empty() {
             return text(invite_words(&s("invite")));
-        }
-        if args["onboard"] == true {
-            let has_scan = self
-                .dir
-                .join(crate::drive::DIR)
-                .join("onboarding")
-                .join("scan.md")
-                .is_file();
-            return text(crate::onboard::steps(has_scan));
         }
         if !s("make").is_empty() {
             return self.talk(
@@ -1304,20 +1241,6 @@ impl Session {
                 if let Some(rules) = v["rules"].as_str() {
                     words.push('\n');
                     words.push_str(rules);
-                }
-                // what the earlier calls of the team taught about these tools
-                let lessons: Vec<String> = v["lessons"]
-                    .as_array()
-                    .map(|l| {
-                        l.iter()
-                            .filter_map(|x| x.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if let Some(taught) = crate::lessons::words(&lessons) {
-                    words.push('\n');
-                    words.push_str(&taught);
-                    words.push('\n');
                 }
                 text(words)
             }

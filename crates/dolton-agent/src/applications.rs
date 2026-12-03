@@ -292,11 +292,9 @@ pub fn list_for(h: &Http, reader: &str) -> Result<Vec<Value>> {
                     .and_then(|s| s.get(&t.id, reader))
                     .is_some_and(|k| crate::signin::public(&t.id, &k)["signed_in"] == true)
             });
-            // a product that a person lets Dolton read: its changes are kept
-            let reads = (kind == Kind::Mcp).then(|| crate::feed::is_on(&h.dir, &t.id));
             Some(json!({
                 "id": t.id, "title": t.title, "kind": kind.as_str(),
-                "address": address_of(t), "signed_in": signed_in, "reads": reads,
+                "address": address_of(t), "signed_in": signed_in,
                 // a product that asks for no sign-in
                 "open": h.signins.as_ref().and_then(|s| s.get(&t.id, reader)).is_some_and(|k| k.is_open()),
                 "gateway": through_dolton(h, t), "off": t.off, "read": t.read, "daily": t.daily, "by_agent": t.by_agent,
@@ -307,14 +305,6 @@ pub fn list_for(h: &Http, reader: &str) -> Result<Vec<Value>> {
             }))
         })
         .collect())
-}
-
-/// If Dolton reads the page of this application with the person's own sign-in: a website
-/// that a person connected, or one for which a person turned their sign-in on. A page that
-/// an agent connected is read as a visitor sees it: an agent must not pick an address and
-/// read it as the person.
-pub fn with_sign_in(tab: &Tab) -> bool {
-    tab.by_agent.is_empty()
 }
 
 /// A person turns their sign-in on for a page that an agent connected.
