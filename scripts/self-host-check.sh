@@ -25,7 +25,7 @@ host() { sh "$here/scripts/self-host.sh" "$@"; }
 fail() { echo "self-host-check: $*" >&2; exit 1; }
 end() {
   if [ -f "$DOLTON_SELFHOST_DIR/env" ]; then
-    docker compose -f "$here/docker-compose.team.yml" --env-file "$DOLTON_SELFHOST_DIR/env" down -v >/dev/null 2>&1 || true
+    docker compose -f "$here/docker-compose.team.yml" --env-file "$DOLTON_SELFHOST_DIR/env" --profile https down -v >/dev/null 2>&1 || true
   fi
   rm -rf "$work"
 }
