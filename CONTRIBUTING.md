@@ -5,7 +5,10 @@ sentence is enough.
 
 ## A change of the code
 
-1. Build it and run it: see the README.
+1. Build it: install Rust from [rustup.rs](https://rustup.rs), then run
+   `cargo build --release` in this repository. The program is `target/release/dolton`.
+   The code has three parts in `crates/`. `dolton-agent` is the workspace service and the
+   command line `dolton`. `dolton-gateway` is the gateway. `dolton-core` is what the two use.
 2. Run the checks before you send the change:
 
    ```sh

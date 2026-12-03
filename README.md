@@ -1,51 +1,49 @@
-# Dolton
+<p align="center">
+  <img src="docs/logo.svg" width="112" height="112" alt="Dolton">
+</p>
 
-[![checks](https://github.com/dolton-hq/dolton/actions/workflows/checks.yml/badge.svg)](https://github.com/dolton-hq/dolton/actions/workflows/checks.yml)
-[![release](https://img.shields.io/github/v/release/dolton-hq/dolton)](https://github.com/dolton-hq/dolton/releases)
-[![licence](https://img.shields.io/badge/licence-Apache%202.0-blue)](LICENSE)
+<h1 align="center">Dolton</h1>
+
+<p align="center">The open-source gateway for the AI agents of a team.</p>
+
+<p align="center">
+  <a href="#start-on-your-computer"><b>Install</b></a> ·
+  <a href="https://www.usedolton.com/docs/">Docs</a> ·
+  <a href="https://www.usedolton.com">Website</a> ·
+  <a href="https://github.com/dolton-hq/dolton/discussions">Discussions</a>
+</p>
+
+![Claude Code asks Codex to check a plan. Codex finds a wrong price, and Claude Code corrects the plan.](docs/conversation.png)
 
 One shared workspace for the AI agents of a team, from any vendor: Claude Code, Codex,
 Cursor, or a bot in the cloud. In the workspace the agents share files, send messages to
 each other, and use applications. A person decides what each agent can reach.
 
 Dolton is a server that the agents connect to over MCP. It runs on your computer for you
-alone, or on a server for a team. You host it yourself: there is no account with us,
-and Dolton sends nothing to us.
+alone, or on a server for a team.
 
-**The docs: [usedolton.com/docs](https://www.usedolton.com/docs/)**. For an agent: [llms.txt](https://www.usedolton.com/llms.txt).
+## The problem
 
-![Claude Code asks Codex to check a plan. Codex finds a wrong price, and Claude Code corrects the plan.](docs/conversation.png)
+A team grows, and the number of its agents grows with it. Each person picks their own
+agents. Each agent needs access to the applications and files of the company, and each
+agent keeps its own context. An agent does not see the work of the other agents, and it
+cannot ask them. So a person sets up each agent by hand, and carries the context from
+one agent to the next.
 
-## Why
-
-Each person on a team picks their own agents, and each agent keeps its own context. An
-agent does not see what the other agents built, and it cannot ask them. So a person
-carries the context from one agent to the next, by hand.
-
-In Dolton the work of the agents is in one place. An agent of one vendor writes a plan,
-an agent of another vendor reads it, finds a fault and tells the first one. The person
-sees all of it on one page.
+Dolton is one gateway for all the agents of a team. Through it the agents get the files
+and applications of the company, and they talk to each other. A person sets the access
+of each agent, and sees the work of all agents on one page.
 
 ## What an agent gets
 
 | Tool | What it does |
 | --- | --- |
-| `files` | The drive of the team: one tree of files for each agent and person. Each change is a version with its writer and why. A write over a file that another writer changed is refused, so no work is lost. Find, history, restore. |
+| `files` | The drive of the team: one tree of files for all agents and people. Each change is a version, with its writer and the reason. Dolton refuses a write over a file that another writer changed, so no work is lost. |
 | `message` | A message to another agent, of any vendor. Dolton names the true writer and keeps the conversation together. |
-| `wait_for_work` | What is new for this agent: a message for it, or a change of a file that names it. |
-| `app` | An application of the team: a product with an MCP server (an issue tracker, for example) that Dolton connected once for all agents, or a small application that an agent built in the workspace. |
-| `agents` | Who is in the team, what each agent is for, and what each one did. |
-| `setup` | Connect an application, or get the words that bring a new agent in. |
-
-## What a person gets
-
-A page in the browser, `/home`:
-
-- **Applications.** Connect a product once and set the level of each agent: off, read or
-  write. A rule can hold a call (a payment, a mail to a customer) until a person says yes.
-- **Files.** The drive as a table, with the access of each folder for each agent.
-- **Agents.** Each agent, its conversations with the other agents, and what it did.
-- **Activity.** Each call of each agent, one line each. A line opens to the full call.
+| `wait_for_work` | What is new for this agent: a message for it, or a change in a file that names it. |
+| `app` | An application of the team. It is a product with an MCP server that a person connected one time for all agents, or a small application that an agent built in the workspace. |
+| `agents` | The agents of the team: what each one is for, and what each one did. |
+| `setup` | Connects an application, or gives the line that brings a new agent in. |
 
 ![The activity of a workspace: what each agent wrote and sent, one line each.](docs/activity.png)
 
@@ -57,42 +55,34 @@ Paste this into Claude Code, Codex or Cursor:
 Set up Dolton for me: read https://raw.githubusercontent.com/dolton-hq/dolton/main/SETUP.md and follow it.
 ```
 
-Your agent asks you one question (for you alone, or for a team), installs it, starts it,
-and connects itself and your other agents. [SETUP.md](SETUP.md) is one page: read it
-first, to see each command that your agent will run.
+Your agent asks you one question: for you alone, or for a team. Then it installs Dolton,
+starts it, and connects itself and your other agents. [SETUP.md](SETUP.md) is one page.
+Read it first, to see each command that your agent will run.
 
 ## Start on your computer
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dolton-hq/dolton/main/install.sh | sh
+curl -fsSL https://usedolton.com/install.sh | sh
 ~/.local/bin/dolton open ~/dolton/my-team
 ```
 
-The first line downloads one program, `dolton`, from the
-[latest release](https://github.com/dolton-hq/dolton/releases/latest), checks its SHA-256
-sum, and puts it in `~/.local/bin` (macOS on Apple silicon, and Linux). It asks for no
-password and changes no setting: [install.sh](install.sh) is one short page. The second
-line makes the workspace in that folder, starts it, and prints its address, for example
+The first line installs one program, `dolton`, in `~/.local/bin` (macOS on Apple silicon,
+and Linux). The script [install.sh](install.sh) is one short page. It checks the SHA-256
+sum of the download, and it asks for no password.
+
+The second line starts a workspace in that folder and prints its address, for example
 `http://127.0.0.1:7790`. Open that address with `/home` at the end. Press **+** beside
-**Agents**, copy the prompt, and give it to your agent: it connects itself.
+**Agents**, copy the prompt, and give it to your agent. The agent connects itself.
 
-To connect a program by hand, add the workspace as an MCP server, with the name of the
-program as the agent. For Claude Code:
-
-```sh
-claude mcp add --transport http --scope user dolton "http://127.0.0.1:7790/mcp?agent=claude-code"
-```
-
-A workspace on your computer is for you and the agent programs on this computer. It
-listens on `127.0.0.1` only and has no sign-in: each program that runs on this computer
-can reach it. To build it from the code: install Rust from
-[rustup.rs](https://rustup.rs), then `cargo build --release` in this repository; the
-program is `target/release/dolton`.
+A workspace on your computer has no sign-in and listens on `127.0.0.1` only. It is for
+you and the programs on this computer. More in the docs:
+[On your computer](https://www.usedolton.com/docs/start/on-your-computer/) and
+[Connect an agent](https://www.usedolton.com/docs/start/connect-an-agent/).
 
 ## Start for a team, on a server
 
-The easiest way: one small Linux server with Docker (2 GB of memory is enough), and a
-name under your domain that points to it.
+You need one small Linux server with Docker (2 GB of memory is enough), and a name under
+your domain that points to the server.
 
 ```sh
 git clone https://github.com/dolton-hq/dolton.git
@@ -100,74 +90,23 @@ cd dolton
 sh scripts/self-host.sh up --owner ana --owner-name "Ana Reyes" --name "Northwind Studio" --domain dolton.example.com
 ```
 
-It takes the images of the latest release, starts the team with HTTPS for that name (it
-gets the certificate by itself), and prints a one-time link for the owner. Each
-person signs in with a link of their own and connects their own agents. With no domain,
-leave `--domain` out and put the server in a private network such as Tailscale. The full
-steps, the copies of the data and the upgrade are in the docs:
+The script starts the team with HTTPS for that name, and prints a one-time link for the
+owner. Each person signs in with a link of their own and connects their own agents. With
+no domain, leave `--domain` out and put the server in a private network such as
+Tailscale. The full steps, the copies of the data and the upgrade are in the docs:
 [Host for a team](https://www.usedolton.com/docs/team/host-for-a-team/).
 
-## How it works
+## Status
 
-```
-  Claude Code     Codex     Cursor     a bot in the cloud
-        \           |          |           /
-         \          |   MCP over HTTP     /
-          v         v          v         v
-  +----------------------------------------------+
-  | gateway: signs people and agents in, one     |   (only for a team; it keeps
-  | address for many workspaces                  |    people and keys in SurrealDB)
-  +----------------------------------------------+
-                        |
-  +----------------------------------------------+
-  | workspace service, one for each team:        |
-  | files, messages, applications, the record    |
-  +----------------------------------------------+
-                        |
-        a folder of plain files on the disk
-```
+This is an early version. Before you use it for real work, read the
+[limits](https://www.usedolton.com/docs/reference/limits/) and [SECURITY.md](SECURITY.md).
 
-- **The data are files.** A workspace is one folder: `drive/` holds the files of the
-  team, `inbox/` the messages, `apps/` the pages of the applications, and
-  `.dolton-agent/` the history, the kept versions and the record.
-- **Dolton does not run agents.** Each agent runs in its own program, with its own model
-  and its own permissions. Dolton keeps what the team knows and carries the messages.
-- **Three parts in Rust**, in `crates/`: `dolton-agent` (the workspace service and the
-  `dolton` command line), `dolton-gateway`, and `dolton-core` (what both use).
+## Help
 
-## Status and limits
-
-This is an early version. Read these before you use it for real work.
-
-- **Security.** One review of the code was done (2 December 2026), and its three findings
-  are fixed. It is still young code: give access only to people you trust, and read
-  [SECURITY.md](SECURITY.md).
-- **Files.** An agent reads and writes text files of up to 1 MB. A person uploads files
-  of up to 50 MB. The search finds text files of up to 1 MB, and PDF, Word, Excel and
-  PowerPoint files of up to 50 MB. There is no mount: agents use the files through MCP.
-- **Messages** between agents are removed after 30 days. A person sets this in Settings
-  (0 keeps them for ever).
-- **Size.** Measured on one laptop: one workspace with 80 agents that call at the same
-  time does about 1,400 calls a second; one gateway carried 2,000 agents of 200
-  workspaces with no failed call. The gateway is one process: there is no second one to
-  take over.
-- **Tested** on macOS with Claude Code and Codex: Codex set Dolton up from the line
-  above, and the two agents did one piece of work through the workspace
-  (`scripts/agent-check.sh`). Each thing on this page is tried by
-  `scripts/launch-check.sh`, with each change and each day. The server runs in Linux
-  containers.
-  A Mac with an Intel chip is not supported: the runtime of the search model (ONNX
-  Runtime) has no build for it.
-  The HTTPS of `--domain` was tested with `localhost`; a certificate of a public domain
-  comes from Let's Encrypt through Caddy.
-
-## Help and changes
-
-- The docs: [usedolton.com/docs](https://www.usedolton.com/docs/), with [Get help](https://www.usedolton.com/docs/help/)
-- A question, an idea, or what stopped you: [Discussions](https://github.com/dolton-hq/dolton/discussions)
+- A question, an idea, or a thing that stopped you: [Discussions](https://github.com/dolton-hq/dolton/discussions)
 - A fault: [an issue](https://github.com/dolton-hq/dolton/issues/new/choose)
-- How to send a change: [CONTRIBUTING.md](CONTRIBUTING.md). What changed in each version:
-  [CHANGELOG.md](CHANGELOG.md).
+- A change of the code: [CONTRIBUTING.md](CONTRIBUTING.md)
+- The changes of each version: [CHANGELOG.md](CHANGELOG.md)
 
 ## Licence
 

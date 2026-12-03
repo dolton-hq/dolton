@@ -150,8 +150,6 @@ part_one() {
   [ "$(status "$addr/home")" = 200 ] && ok "the page /home answers" || not "the page /home does not answer"
   curl -s "$addr/prompt.md" > "$work/prompt.md"
   says "the prompt for an agent gives the command of Claude Code" "claude mcp add" "$work/prompt.md"
-  hand=$(grep -m1 '^claude mcp add' "$here/README.md" | sed -E 's#http://127.0.0.1:[0-9]+#ADDR#')
-  grep -F 'claude mcp add' "$work/prompt.md" | sed -E 's#http://127.0.0.1:[0-9]+#ADDR#' | grep -qF -- "$hand" && ok "the command of the README to connect by hand is the command that the workspace gives" || not "the command of the README to connect by hand is not the command of the workspace: $hand"
   says "the prompt for an agent gives the command of Codex" "codex mcp add" "$work/prompt.md"
   says "the prompt for an agent names Cursor" "Cursor" "$work/prompt.md"
   [ "$(status "$addr/guide.md")" = 200 ] && ok "the guide for an agent answers" || not "the guide for an agent does not answer"
