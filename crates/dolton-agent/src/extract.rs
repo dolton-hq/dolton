@@ -72,6 +72,8 @@ fn numbered(zip: &zip::ZipArchive<std::io::Cursor<&[u8]>>, before: &str) -> Vec<
     let mut names: Vec<(u32, String)> = zip
         .file_names()
         .filter_map(|n| {
+            // (a name that is no text is no part of a document)
+            let n = n.ok()?;
             Some((
                 n.strip_prefix(before)?
                     .strip_suffix(".xml")?

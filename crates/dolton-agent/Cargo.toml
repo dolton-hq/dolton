@@ -41,7 +41,7 @@ url = "2"
 # on the team's machine, so no text leaves it
 fastembed = { version = "7", default-features = false, features = ["ort-download-binaries-rustls-tls", "hf-hub-rustls-tls"] }
 pdf-extract = "0.12"
-zip = { version = "4", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # the kept versions of the drive are packed (`kept.rs`)
 flate2 = "1"
 
