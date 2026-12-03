@@ -2733,9 +2733,6 @@ struct ShareReq {
     /// The readers of the link may take a copy of the application.
     #[serde(default)]
     copy: Option<bool>,
-    /// The readers of the link may leave a comment for the person.
-    #[serde(default)]
-    comments: Option<bool>,
 }
 
 /// The link for everybody of an application that lives in the workspace: `GET` says if it
@@ -2770,9 +2767,6 @@ async fn application_share(h: Http, pass: Pass, id: String, req: Option<ShareReq
             }
             if let Some(copy) = req.copy {
                 crate::inapp::set_copy(&h, &id, copy)?;
-            }
-            if let Some(comments) = req.comments {
-                crate::inapp::set_comments(&h, &id, comments)?;
             }
         }
         let now = crate::inapp::share(&h, &id);
@@ -2879,133 +2873,6 @@ async fn get_application_export(
         return refused(anyhow!("only a person exports an application"));
     }
     match blocking(move || crate::inapp::export(&h, &id, q.records.as_deref() == Some("1"))).await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
-    }
-}
-
-#[derive(Deserialize)]
-struct GuestCommentReq {
-    app: String,
-    id: String,
-    /// The agent that gets the comment, in a message of the person. None: the comment
-    /// is put away.
-    #[serde(default)]
-    send: Option<String>,
-    /// What the person asks the agent to do with it.
-    #[serde(default)]
-    note: String,
-}
-
-/// The comments that guests of a link for everybody left for the person: `GET` lists
-/// the ones that wait, `POST {app, id, send, note}` sends one on to an agent, and
-/// `POST {app, id}` puts one away. Only a person: no agent reads them here.
-async fn get_guest_comments(State(h): State<Http>, pass: Pass) -> Response {
-    guest_comments(h, pass, None).await
-}
-
-async fn post_guest_comments(
-    State(h): State<Http>,
-    pass: Pass,
-    Json(req): Json<GuestCommentReq>,
-) -> Response {
-    guest_comments(h, pass, Some(req)).await
-}
-
-async fn guest_comments(h: Http, pass: Pass, req: Option<GuestCommentReq>) -> Response {
-    if pass.as_ref().is_some_and(|w| w.0.kind != "person") {
-        return refused(anyhow!("only a person reads the comments of guests"));
-    }
-    let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-    match blocking(move || {
-        if let Some(req) = req {
-            if !crate::inapp::guest_comments(&h, &me)?
-                .iter()
-                .any(|c| c["app"] == req.app.as_str() && c["id"] == req.id.as_str())
-            {
-                bail!("this comment does not wait for you: it was sent on or put away");
-            }
-            crate::inapp::guest_comment_done(
-                &h,
-                &req.app,
-                &req.id,
-                &me,
-                req.send.as_deref(),
-                &req.note,
-            )?;
-        }
-        Ok(json!({"comments": crate::inapp::guest_comments(&h, &me)?}))
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
-    }
-}
-
-#[derive(Deserialize)]
-struct DevicesReq {
-    /// Make a link for another device.
-    #[serde(default)]
-    link: bool,
-    /// End the browser of this id.
-    #[serde(default)]
-    end: Option<String>,
-}
-
-/// The browsers that are the person for an application that lives in the workspace:
-/// `GET` lists them, `POST {link: true}` makes a link for another device (one time), and
-/// `POST {end}` ends one. Only a person. A workspace on the person's computer answers
-/// its own computer only: it says so (`here`) and makes no link.
-async fn get_application_devices(
-    State(h): State<Http>,
-    pass: Pass,
-    UrlPath(id): UrlPath<String>,
-) -> Response {
-    application_devices(h, pass, id, None).await
-}
-
-async fn post_application_devices(
-    State(h): State<Http>,
-    pass: Pass,
-    UrlPath(id): UrlPath<String>,
-    Json(req): Json<DevicesReq>,
-) -> Response {
-    application_devices(h, pass, id, Some(req)).await
-}
-
-async fn application_devices(h: Http, pass: Pass, id: String, req: Option<DevicesReq>) -> Response {
-    if pass.as_ref().is_some_and(|w| w.0.kind != "person") {
-        return refused(anyhow!(
-            "only a person opens an application on another device"
-        ));
-    }
-    let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-    match blocking(move || {
-        crate::inapp::tab(&h, &id)?;
-        let here = crate::hosted::get().is_none();
-        let mut link = None;
-        if let Some(req) = req {
-            if let Some(end) = req.end {
-                crate::inapp::device_end(&h, &id, &me, &end)?;
-            }
-            if req.link {
-                if here {
-                    bail!("this workspace is on your computer and answers this computer only: another device cannot reach it");
-                }
-                link = Some(crate::inapp::device_link(&h, &id, &me)?);
-            }
-        }
-        Ok(json!({
-            "here": here,
-            "link": link,
-            "minutes": crate::inapp::DEVICE_LINK_MINUTES,
-            "days": crate::inapp::DEVICE_DAYS,
-            "devices": crate::inapp::devices(&h, &id, &me),
-        }))
-    })
-    .await
-    {
         Ok(v) => Json(v).into_response(),
         Err(e) => refused(e),
     }
@@ -3120,14 +2987,6 @@ pub fn router(h: Http) -> Router {
             get(get_application_later).post(post_application_later),
         )
         .route("/api/applications/{id}/export", get(get_application_export))
-        .route(
-            "/api/guest-comments",
-            get(get_guest_comments).post(post_guest_comments),
-        )
-        .route(
-            "/api/applications/{id}/devices",
-            get(get_application_devices).post(post_application_devices),
-        )
         .route("/api/talk/agents", get(get_talk_agents))
         .route("/api/talk/card", post(post_talk_card))
         .route("/api/talk/say", post(post_talk_say))
