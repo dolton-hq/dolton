@@ -204,7 +204,8 @@ fn the_records_of_an_application_are_files_of_the_team_with_a_version_and_a_writ
 fn the_records_of_before_come_over_one_time() {
     let (tmp, base, h) = common::team();
     let lead = AgentSession::open(&base, "claude-code");
-    ok(&lead, "setup", json!({"make": "Board"}));
+    // an application of before: made with no page (a new one starts from the starter of the kit)
+    dolton_agent::applications::make(&h, "Board", "claude-code").unwrap();
     let id = get(&base, "/api/applications")["applications"]
         .as_array()
         .unwrap()
@@ -316,23 +317,28 @@ fn each_version_of_a_page_has_its_writer_and_a_person_puts_one_back() {
         .collect();
     assert_eq!(
         versions,
-        [(1, "claude-code".to_string()), (2, "gtm".to_string())],
-        "{page}"
+        [
+            (1, "claude-code".to_string()),
+            (2, "claude-code".to_string()),
+            (3, "gtm".to_string())
+        ],
+        "version 1 is the starter of the kit, of the agent that made the application: {page}"
     );
     // an agent changes the page with the tools of the application, not as a file of the drive
     let direct = no(
         &other,
         "files",
-        json!({"command": "write", "path": path, "text": "x", "if_version": 2}),
+        json!({"command": "write", "path": path, "text": "x", "if_version": 3}),
     );
     assert!(direct.contains("read only"), "{direct}");
-    // a person puts the first version back: it is version 3, and the page that people open has it
+    // a person puts the version of the first agent back: it is version 4, and the page that
+    // people open has it
     let (said, refused) = api(
         &base,
         "/api/drive",
-        json!({"command": "restore", "path": path, "version": 1}),
+        json!({"command": "restore", "path": path, "version": 2}),
     );
-    assert!(!refused && said.contains("as version 3"), "{said}");
+    assert!(!refused && said.contains("as version 4"), "{said}");
     assert_eq!(
         String::from_utf8(dolton_agent::inapp::read_file(&h, &id, "page", "index.html").unwrap())
             .unwrap(),
@@ -357,7 +363,7 @@ fn each_version_of_a_page_has_its_writer_and_a_person_puts_one_back() {
     let page = get(&base, &format!("/api/drive?path={path}"));
     let last = page["history"].as_array().unwrap().last().unwrap().clone();
     assert!(
-        last["version"] == 4 && last["by"] == "gtm" && page["text"] == "<h1>Board 2</h1>",
+        last["version"] == 5 && last["by"] == "gtm" && page["text"] == "<h1>Board 2</h1>",
         "{page}"
     );
 }

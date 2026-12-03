@@ -33,6 +33,7 @@ pub mod connector;
 /// What an agent reaches, set on one page, and the mark on a tool that deletes.
 pub mod consent;
 pub mod copies;
+pub mod create;
 /// The door of a hosted app: a pass of the team lets its people and agents in.
 pub mod door;
 /// The drive of a team: one tree of files, each change with a version and a history.
@@ -49,6 +50,7 @@ pub mod inbox;
 /// Woken on a change: an agent has a job and is told when an object changes or a date comes.
 pub mod journal;
 pub mod kept;
+pub mod kit;
 pub mod late;
 pub mod lessons;
 pub mod mcp;

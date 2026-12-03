@@ -198,6 +198,28 @@ part_one() {
     esac
   else skip "the page in a browser: no node"; fi
 
+  # the applications: a new one from the starter, and one that comes with Dolton; the
+  # page of each uses the kit, and a real browser draws it with no error
+  (cd "$work" && HOME="$home" "$bin" create "Tasks") > "$work/create.txt" 2>&1
+  says "dolton create makes an application and says where its page is" "$addr/home#applications/" "$work/create.txt"
+  (cd "$work" && HOME="$home" "$bin" install deals) > "$work/install.txt" 2>&1
+  says "dolton install installs an application that comes with Dolton" 'The application "Deals" is in the workspace' "$work/install.txt"
+  app=$(sed -n 's#.*/home\#applications/\([A-Za-z0-9_-]*\).*#\1#p' "$work/install.txt" | head -1)
+  page="$addr$(curl -s "$addr/api/applications/$app/page" | sed -n 's/.*"url": *"\([^"]*\)".*/\1/p')"
+  curl -s "$page" > "$work/app.html"
+  says "the page of the application uses the kit" "kit/kit.css" "$work/app.html"
+  [ "$(status "${page}kit/kit.js")" = 200 ] && ok "the workspace serves the kit to the page" || not "the workspace does not serve the kit to the page"
+  d alpha call app '{"tab":"Deals","tool":"put_record","why":"a record for the check","arguments":{"collection":"deals","key":"d1","value":{"name":"Harbor Clinic","stage":"Lead","owner":"alpha","value":18000}}}' > "$work/rec.txt" 2>&1
+  says "an agent writes a record of the application" "is set" "$work/rec.txt"
+  if command -v node >/dev/null 2>&1; then
+    node "$here/scripts/page-check.mjs" "$page" --plain --has "Harbor Clinic" --has "Lead" > "$work/app-page.txt" 2>&1; c=$?
+    case $c in
+      0) ok "the page of the application in a browser shows the record of the agent" ;;
+      3) skip "the page of the application in a browser: $(tail -1 "$work/app-page.txt")" ;;
+      *) while read -r l; do not "the page of the application: $(echo "$l" | sed 's/^NOT *//')"; done < "$work/app-page.txt" ;;
+    esac
+  else skip "the page of the application in a browser: no node"; fi
+
   HOME="$home" "$bin" stop "$folder" > "$work/stop.txt" 2>&1
   [ "$(status -m 3 "$addr/home")" = 000 ] && ok "dolton stop stops the workspace" || not "the workspace still answers after dolton stop"
   HOME="$home" "$bin" open "$folder" > "$work/open2.txt" 2>&1

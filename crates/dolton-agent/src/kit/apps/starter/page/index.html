@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/kit.js" defer></script>
+
+<!-- This page uses the kit of Dolton. Read kit/guide.md before you change it. -->
+<k-app title="{{title}}" new="New" collection="items">
+  <k-table columns="name:Name, state:State:state, owner:Owner:who, _changed:Changed:change"
+           detail="name:Name, state:State:state, owner:Owner:who, notes:Notes:text"
+           states="Open:,Doing:wait,Done:ok"></k-table>
+</k-app>

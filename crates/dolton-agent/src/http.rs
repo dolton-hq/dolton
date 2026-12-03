@@ -3010,9 +3010,50 @@ async fn post_applications(State(h): State<Http>, pass: Pass, Json(body): Json<V
             crate::page_read::forget(&h, id);
             return Ok(json!({"removed": id}));
         }
-        // a person makes an application that lives in the workspace
+        // a person installs an application: one that comes with Dolton (its name), one of
+        // a repository on GitHub (its address), or the files of a folder that the command
+        // line read (`{"from", "files": [{"path", "base64"}]}`). `allow`: the person says
+        // yes to the page of an application from outside at the install.
+        if !body["install"].is_null() {
+            let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
+            let bundle = match &body["install"] {
+                Value::String(source) => crate::kit::named(source)?,
+                v => {
+                    let files: Vec<(String, Vec<u8>)> = v["files"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|f| {
+                            Some((
+                                f["path"].as_str()?.to_string(),
+                                base64::Engine::decode(
+                                    &base64::engine::general_purpose::STANDARD,
+                                    f["base64"].as_str()?,
+                                )
+                                .ok()?,
+                            ))
+                        })
+                        .collect();
+                    crate::kit::from_files(&files, v["from"].as_str().unwrap_or("a folder"))?
+                }
+            };
+            let outside = !bundle.from.is_empty();
+            let from = bundle.from.clone();
+            let allowed = (outside && body["allow"] == true).then_some(me.as_str());
+            let tab = crate::kit::install(&h, bundle, body["title"].as_str().unwrap_or(""), "", allowed)?;
+            return Ok(json!({
+                "id": tab.id, "title": tab.title, "kind": "hosted", "from": from,
+                "waits": outside && allowed.is_none(),
+            }));
+        }
+        // a person makes an application that lives in the workspace: it starts from the
+        // starter of the kit
         if let Some(title) = body["make"].as_str() {
-            let tab = crate::applications::make(&h, title, "")?;
+            let start = crate::kit::built_in(crate::kit::STARTER).ok_or_else(|| anyhow!("the starter is not there"))?;
+            if title.trim().is_empty() {
+                bail!("Give the name of the application.");
+            }
+            let tab = crate::kit::install(&h, start, title, "", None)?;
             return Ok(json!({
                 "id": tab.id, "title": tab.title, "kind": "hosted",
                 "application": {
@@ -3139,10 +3180,22 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
             )}));
         }
         if !word("make").is_empty() {
-            let tab = crate::applications::make(&h, &word("make"), &agent)?;
+            let start = crate::kit::built_in(crate::kit::STARTER)
+                .ok_or_else(|| anyhow!("the starter is not there"))?;
+            let tab = crate::kit::install(&h, start, &word("make"), &agent, None)?;
             return Ok(json!({"text": format!(
-                "\"{}\" is an application of the workspace now, and it lives here: the workspace is its host. Its tools are ready: app (tab: \"{}\") says how to write its page and its records. The people of the team see it under Applications.",
+                "\"{}\" is an application of the workspace now, and it lives here: the workspace is its host. It starts as a list with the kit of Dolton (the collection items): change its page into what your person asked for. Its tools are ready: app (tab: \"{}\") says how to write its page and its records, and the guide of the kit says how the page is built (read_file with part kit and path guide.md). The people of the team see it under Applications.",
                 tab.title, tab.title
+            )}));
+        }
+        if !word("install").is_empty() {
+            let bundle = crate::kit::named(&word("install"))?;
+            let outside = !bundle.from.is_empty();
+            let tab = crate::kit::install(&h, bundle, &word("title"), &agent, None)?;
+            return Ok(json!({"text": format!(
+                "\"{}\" is installed: it is an application of the workspace now, with its page and no records. Its tools are ready: app (tab: \"{}\").{} The people of the team see it under Applications.",
+                tab.title, tab.title,
+                if outside { " It came from outside the workspace, so its page reads and writes nothing of the team yet: tell your person to open it under Applications and to allow its page." } else { "" }
             )}));
         }
         let given = word("connect");

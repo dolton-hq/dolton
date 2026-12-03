@@ -21,7 +21,8 @@ extern "C" fn on_signal(_: libc::c_int) {
 /// The first words of the commands that run a workspace. Each other word is a command
 /// of an agent (`src/bin/dolton.rs`).
 pub const SERVICE: &[&str] = &[
-    "run", "open", "stop", "update", "team", "check", "onboard", "copies", "restore", "pass",
+    "run", "open", "stop", "update", "create", "install", "export", "team", "check", "onboard",
+    "copies", "restore", "pass",
 ];
 
 #[derive(Parser)]
@@ -121,6 +122,43 @@ enum Cmd {
     },
     /// Stop the service of a team (the current folder by default)
     Stop { folder: Option<PathBuf> },
+    /// Make a new application in a workspace on this computer, from the starter of the kit
+    /// of Dolton. Then tell your agent what the application must show and do
+    Create {
+        /// The name of the application
+        name: String,
+        /// The folder of the workspace (the default: the current folder when it is a
+        /// workspace, else the workspace that `dolton open` opened last)
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+    },
+    /// Install an application in a workspace on this computer: one that comes with Dolton
+    /// (its name), one of a repository on GitHub (its address), or one in a folder of this
+    /// computer. With no source: the applications that come with Dolton
+    Install {
+        /// A name, an address of GitHub (https://github.com/owner/name), or a folder
+        source: Option<String>,
+        /// The name of the application in the workspace (the default: its own name)
+        #[arg(long)]
+        title: Option<String>,
+        /// The folder of the workspace
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        /// Allow the page of an application from outside now, with no question
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Write an application of a workspace as a folder that another person installs: its
+    /// page, and no records
+    Export {
+        /// The name of the application in the workspace
+        name: String,
+        /// The new folder
+        folder: PathBuf,
+        /// The folder of the workspace
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+    },
     /// Take the latest release of Dolton in the place of this program: the same download
     /// and the same check of the sum as install.sh. With a folder, the workspace in it
     /// starts again with the new program; its data stay
@@ -425,6 +463,18 @@ where
         }
         Cmd::Stop { folder } => crate::open::stop(folder).map(|_| ()),
         Cmd::Update { folder } => crate::update::run(folder),
+        Cmd::Create { name, workspace } => crate::create::create(&name, workspace),
+        Cmd::Install {
+            source,
+            title,
+            workspace,
+            yes,
+        } => crate::create::install(source, title, workspace, yes),
+        Cmd::Export {
+            name,
+            folder,
+            workspace,
+        } => crate::create::export(&name, &folder, workspace),
         Cmd::Copies { folder } => crate::open::copies(&folder),
         Cmd::Restore { folder, day } => crate::open::restore(&folder, day.as_deref()),
     }

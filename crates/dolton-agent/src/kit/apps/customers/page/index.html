@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/kit.js" defer></script>
+
+<!-- This page uses the kit of Dolton. Read kit/guide.md before you change it. -->
+<k-app title="{{title}}" new="New customer" filter="segment" collection="customers">
+  <k-table columns="name:Name, contact:Contact, stage:Stage:state, owner:Owner:who, value:Value a year:money, _changed:Changed:change"
+           detail="name:Name, contact:Contact, email:Email, stage:Stage:state, owner:Owner:who, value:Value a year:money, segment:Segment:tags, notes:Notes:text"
+           states="Trial:wait,Active:ok,Late to pay:bad,Paused:,Left:"></k-table>
+</k-app>

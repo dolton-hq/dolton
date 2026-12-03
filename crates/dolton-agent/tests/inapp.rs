@@ -60,7 +60,12 @@ fn a_person_makes_an_application_and_its_page_is_served_closed_in() {
         rule.contains("allow-popups"),
         "a link on the page of the team's own application opens: {rule}"
     );
-    assert!(empty.into_string().unwrap().contains("no page yet"));
+    // a new application starts from the starter of the kit
+    let start = empty.into_string().unwrap();
+    assert!(
+        start.contains("<k-app title=\"Board\"") && start.contains("kit/kit.css"),
+        "{start}"
+    );
 
     // an agent writes the page; the page reads and writes its records at its own address
     dolton_agent::inapp::call(
@@ -1353,13 +1358,10 @@ fn a_copy_takes_a_later_version_of_its_original_as_a_draft_and_keeps_its_records
 #[test]
 fn an_application_is_exported_as_a_folder_that_needs_no_dolton() {
     let (_dir, base, h) = team();
-    let id = post(
-        &format!("{base}/api/applications"),
-        json!({"make": "Board: Q4/plans"}),
-    )["id"]
-        .as_str()
+    // an application with no page (a new one of a person starts from the starter of the kit)
+    let id = dolton_agent::applications::make(&h, "Board: Q4/plans", "")
         .unwrap()
-        .to_string();
+        .id;
     let export = format!("{base}/api/applications/{id}/export");
     // an application with no page has nothing to export
     assert_eq!(status(ureq::get(&export).call()).0, 400);

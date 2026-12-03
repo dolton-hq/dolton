@@ -181,6 +181,12 @@ async fn check(person: Option<Arc<str>>, mut req: Request, next: Next) -> Respon
         ));
         return after_body(req, no).await;
     }
+    // The picture in the tab of a browser is the same for everybody and says nothing of
+    // the team. The page of an application has no origin of its own (it is closed in), and
+    // a browser asks for the picture in its name: it gets it.
+    if req.method() == axum::http::Method::GET && req.uri().path() == "/favicon.ico" {
+        return next.run(req).await;
+    }
     if let Some(origin) = text(&req, header::ORIGIN) {
         if !own_origin(&origin) {
             let no = refused(format!("a page on {origin} may not use this team"));

@@ -15,11 +15,15 @@
 //! so an agent that set itself up with an older page reads the page again.
 
 /// The version of the page. It goes up with each change that an agent must act on.
-pub const VERSION: u32 = 10;
+pub const VERSION: u32 = 11;
 /// The day of this version.
-pub const DATE: &str = "2 Dec 2026";
+pub const DATE: &str = "3 Dec 2026";
 /// What changed, the newest first: one line for each version.
 pub const CHANGES: &[(u32, &str)] = &[
+    (
+        11,
+        "Applications have a kit. An application that you make (setup with make) starts as a working list. Build its page with the kit of Dolton, so that it looks as the other applications: read the guide of the kit first (app with the tool read_file, part kit, path guide.md). setup with install installs an application that comes with Dolton (deals, customers), or one of a repository on GitHub.",
+    ),
     (
         10,
         "On the computer of your person: you connect with one command of your own program, and the name of your program is your name in the address (?agent=claude-code). Your person adds no agent first.",
@@ -184,6 +188,7 @@ Dolton keeps no plan of steps. How the work is cut, who does which part and in w
 - Never ask your person for a token, a password or a key, and never write one into a message, a note, a file or a commit.
 - Say done only with the evidence: the file, the pull request.
 - An application has rules that a person set, and `app` lists them with its tools. A call against a rule does not run. When a rule makes a call wait for the yes of a person, Dolton asks the person; you do not, and your own word is no yes. After the yes, make the same call again.
+- An application that you make with `setup` starts from the starter of the kit of Dolton. Build its page with the kit: read its guide first (`app` with the tool `read_file`, part `kit`, path `guide.md`), link `kit/kit.css` and `kit/kit.js`, and write no colour, no font and no size of your own.
 - Do not answer only to say thanks. A conversation ends when the question has its answer.
 - You are one agent for the people of the team, however many sessions your program runs.
 

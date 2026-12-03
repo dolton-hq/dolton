@@ -1,0 +1,134 @@
+/* The kit of the applications of a Dolton workspace, version 1.
+   The colours and the type of the page of a workspace, for a page that an agent makes. A
+   page uses the parts of kit.js (k-app, k-board, k-table) and the classes here. It writes
+   no colour, no font and no size of its own. The guide: kit/guide.md. */
+:root {
+  color-scheme: light;
+  --page: #ffffff; --rail: #f7f7f8; --hover: #f1f1f3; --raised: #ffffff; --sunk: #f7f7f8;
+  --ink: #1f2328; --soft: #6b7280; --faint: #9ca3af; --line: #e8e9ec; --line2: #d1d5db;
+  --inverse: #1f2328; --inverse-ink: #ffffff; --accent: #f26a10;
+  --ok: #1a7f37; --wait: #b7791f; --bad: #b42318;
+  --shadow: 0 1px 2px rgba(15, 16, 17, .05), 0 12px 32px rgba(15, 16, 17, .10);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --r: 8px; --r-lg: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0f1011; --rail: #08090a; --hover: rgba(255, 255, 255, .055); --raised: #17181a; --sunk: rgba(255, 255, 255, .03);
+    --ink: #d6dbe3; --soft: #8a8f98; --faint: #62666d; --line: rgba(255, 255, 255, .075); --line2: rgba(255, 255, 255, .14);
+    --inverse: #d6dbe3; --inverse-ink: #0f1011;
+    --ok: #6fd88a; --wait: #d6a23c; --bad: #ff8f87;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 16px 40px rgba(0, 0, 0, .5);
+}
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--page); color: var(--ink); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button, input, textarea, select { font: inherit; color: inherit; }
+::selection { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+
+/* ---- the frame of an application: a head, an optional row of filters, a body */
+k-app { display: flex; flex-direction: column; height: 100%; }
+[hidden] { display: none !important; }
+.k-head { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 24px; flex: none; }
+.k-head h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.k-count { color: var(--faint); font-variant-numeric: tabular-nums; }
+k-app.framed .k-head h1, k-app.framed .k-head > .k-count { display: none; }
+.k-head .k-filters { padding: 0; }
+.k-sp { flex: 1; }
+.k-filters { display: flex; align-items: center; gap: 6px; padding: 0 24px 12px; flex: none; }
+.k-body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
+.k-scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+
+/* ---- small parts */
+.k-btn { height: 30px; padding: 0 12px; border-radius: var(--r); border: 1px solid var(--line2); background: transparent; cursor: pointer; white-space: nowrap; font-weight: 500; }
+.k-btn:hover { background: var(--hover); }
+.k-btn.main { background: var(--inverse); border-color: var(--inverse); color: var(--inverse-ink); }
+.k-btn.main:hover { opacity: .9; background: var(--inverse); }
+.k-btn.quiet { border-color: transparent; color: var(--soft); padding: 0 8px; }
+.k-btn.quiet:hover { color: var(--ink); }
+.k-input { height: 30px; padding: 0 10px; border-radius: var(--r); border: 1px solid var(--line); background: var(--sunk); outline: none; min-width: 0; }
+.k-input::placeholder { color: var(--faint); }
+.k-input:focus { border-color: var(--line2); background: var(--page); }
+.k-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--soft); cursor: pointer; white-space: nowrap; }
+.k-chip:hover { color: var(--ink); border-color: var(--line2); }
+.k-chip[aria-pressed="true"] { background: var(--hover); color: var(--ink); border-color: transparent; }
+.k-chip .k-count { font-size: 12px; }
+.k-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--hover); color: var(--soft); font-size: 11.5px; white-space: nowrap; }
+.k-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.k-dot.ok { background: var(--ok); } .k-dot.wait { background: var(--wait); } .k-dot.bad { background: var(--bad); }
+.k-state { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.k-num { font-variant-numeric: tabular-nums; }
+.k-soft { color: var(--soft); } .k-faint { color: var(--faint); }
+/* who: a person is a round mark, an agent a square one */
+.k-who { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; min-width: 0; }
+.k-who i { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--soft); font: 600 10px/1 var(--sans); font-style: normal; flex: none; }
+.k-who.agent i { border-radius: 5px; }
+.k-who span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- the board: one column for each value of a field */
+k-board { display: flex; flex: 1; min-width: 0; }
+.k-cols { display: flex; gap: 12px; padding: 16px 24px 0; flex: 1; min-width: 0; overflow-x: auto; }
+.k-col { display: flex; flex-direction: column; flex: 1 0 264px; max-width: 340px; min-height: 0; border-radius: var(--r-lg); background: var(--sunk); }
+.k-col.over { outline: 1px solid var(--line2); }
+.k-col-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; flex: none; font-weight: 600; }
+.k-col-head .k-sum { margin-left: auto; font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
+.k-col-body { flex: 1; min-height: 40px; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 8px; }
+.k-card { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); padding: 11px 12px 10px; cursor: grab; }
+.k-card:hover { border-color: var(--line2); }
+.k-card.drag { opacity: .4; }
+.k-card h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+.k-card p { margin: 0; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.k-card-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--soft); font-size: 12px; }
+.k-card-foot .k-num { margin-left: auto; color: var(--ink); }
+
+/* ---- the table, with the record that is open beside it */
+k-table { display: flex; flex: 1; min-width: 0; }
+.k-table-wrap { flex: 1; min-width: 0; }
+table.k-table { width: 100%; border-collapse: collapse; }
+.k-table th { position: sticky; top: 0; z-index: 1; background: var(--page); height: 36px; padding: 0 12px; text-align: left; font-weight: 500; font-size: 12px; color: var(--soft); border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
+.k-table th:hover { color: var(--ink); }
+.k-table th[aria-sort]::after { content: "↑"; margin-left: 5px; color: var(--faint); }
+.k-table th[aria-sort="descending"]::after { content: "↓"; }
+.k-table td { height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.k-table th:first-child, .k-table td:first-child { padding-left: 24px; }
+.k-table th:last-child, .k-table td:last-child { padding-right: 24px; }
+.k-table td:first-child { font-weight: 500; }
+.k-table .r { text-align: right; }
+.k-table tbody tr { cursor: pointer; }
+.k-table tbody tr:hover { background: var(--hover); }
+.k-table tbody tr[aria-selected="true"] { background: var(--hover); }
+.k-detail { width: 392px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.k-detail-head { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px 0 20px; flex: none; }
+.k-detail-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-detail-body { padding: 4px 20px 20px; }
+.k-fields { display: grid; grid-template-columns: 96px 1fr; row-gap: 2px; align-items: center; margin: 0 -8px; }
+.k-fields dt { color: var(--soft); padding: 0 8px; }
+.k-fields dd { margin: 0; min-height: 32px; display: flex; align-items: center; padding: 0 8px; border-radius: 6px; min-width: 0; }
+.k-fields dd[contenteditable]:hover, .k-fields dd.edit:hover { background: var(--hover); cursor: text; }
+.k-fields dd[contenteditable]:focus { background: var(--sunk); outline: 1px solid var(--line2); }
+.k-section { margin: 22px 0 8px; font-size: 12px; font-weight: 500; color: var(--soft); }
+.k-note { margin: 0; white-space: pre-wrap; }
+.k-history { list-style: none; margin: 0; padding: 0; }
+.k-history li { display: grid; grid-template-columns: 18px 1fr auto; gap: 9px; align-items: start; padding: 6px 0; }
+.k-history .k-who i { margin-top: 1px; }
+.k-history time { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.k-history b { font-weight: 500; }
+
+/* ---- nothing yet */
+.k-empty { margin: auto; text-align: center; color: var(--soft); }
+.k-empty h2 { margin: 0 0 12px; font-size: 14px; font-weight: 500; color: var(--ink); }
+
+/* ---- a field that a person changes */
+.k-select { height: 28px; padding: 0 6px; margin-left: -6px; border-radius: 6px; border: 1px solid transparent; background: transparent; cursor: pointer; }
+.k-select:hover, .k-select:focus { background: var(--hover); outline: none; }
+.k-area { display: block; width: 100%; min-height: 64px; padding: 8px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 6px; border: 1px solid transparent; background: transparent; outline: none; resize: none; line-height: 1.5; field-sizing: content; }
+.k-area:hover { background: var(--hover); }
+.k-area:focus { background: var(--sunk); border-color: var(--line2); }
+.k-area::placeholder, .k-fields dd:empty::before { color: var(--faint); }
+.k-fields dd[contenteditable]:empty::before { content: attr(data-label); }
+.k-detail-foot { margin-top: 24px; }
+.k-card { cursor: pointer; }
+.k-said { color: var(--bad); padding: 0 24px 10px; }

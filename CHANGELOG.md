@@ -1,5 +1,26 @@
 # Changes
 
+## 0.3.0
+
+- **A kit for applications.** Each page of an application of a workspace can use one kit:
+  the look of the page of a workspace, in light and in dark, and ready parts (a board, a
+  table, the record that is open, find, filters). A page names its records and its
+  fields, and writes almost no code. The workspace serves the kit at the address of each
+  page (`kit/kit.css`, `kit/kit.js`), and agents read its guide with the tool `app`
+  (`read_file`, part `kit`, path `guide.md`). A page is free to use nothing of it.
+- **`dolton create <name>`** makes a new application in the workspace of this computer,
+  from a starter. Then tell your agent what it must show and do. An application that an
+  agent makes (`setup` with `make`) starts from the same starter.
+- **`dolton install <source>`** installs an application: one that comes with Dolton
+  (`deals`, `customers`), one of a repository on GitHub, or one in a folder. An agent
+  does the same with `setup` and `install`. The page of an application from outside reads
+  and writes nothing of the team until a person allows it.
+- **`dolton export <name> <folder>`** writes an application as a folder that another
+  person installs: its page, and no records.
+- The record that is open shows its changes, each with its writer (a new route of a page,
+  `api/history/<collection>/<key>`).
+- The guide for agents is version 11.
+
 ## 0.2.3
 
 - **A later version, on a computer.** `dolton update` takes the latest release in the

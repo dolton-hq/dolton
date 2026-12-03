@@ -199,6 +199,8 @@ pub fn open(dir: &Path) -> Result<Opened> {
 /// reads.
 pub fn run(folder: &Path) -> Result<()> {
     let o = open(folder)?;
+    // the next command with no folder means this workspace (`create`)
+    crate::create::remember(&o.dir);
     let what = if o.made { "a new team" } else { "the team" };
     let svc = if o.started {
         "started its service"

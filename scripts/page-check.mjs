@@ -57,6 +57,9 @@ for (let i = 0; i < 2 && !wsUrl; i++) {
 }
 if (!wsUrl) { end(3); await sleep(2000); }
 
+// (a check that does not end says so, and stops)
+setTimeout(() => { console.log("NOT the check of the page did not end in 3 minutes"); end(1); }, 180000).unref();
+
 const ws = new WebSocket(wsUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("no connection to Chrome")); });
 let next = 0;
@@ -65,13 +68,15 @@ const findings = [];
 const seen = new Set();
 const find = (line) => { if (!seen.has(line)) { seen.add(line); findings.push(line); } };
 let part = "the start";
+const asked = new Map();
 ws.onmessage = (m) => {
   const v = JSON.parse(m.data);
   if (v.id && waits.has(v.id)) { const [ok, no] = waits.get(v.id); waits.delete(v.id); v.error ? no(new Error(v.error.message)) : ok(v.result); return; }
   const p = v.params || {};
   if (v.method === "Network.responseReceived" && p.response.status >= 400) find(part + ": " + p.response.status + " for " + new URL(p.response.url).pathname);
   // (a request that the page itself stops, for example at a change of its part, is no finding)
-  if (v.method === "Network.loadingFailed" && !p.canceled && p.errorText !== "net::ERR_ABORTED") find(part + ": a request failed (" + p.errorText + ")");
+  if (v.method === "Network.requestWillBeSent") asked.set(p.requestId, p.request.url);
+  if (v.method === "Network.loadingFailed" && !p.canceled && p.errorText !== "net::ERR_ABORTED") find(part + ": a request failed (" + p.errorText + (asked.has(p.requestId) ? " for " + new URL(asked.get(p.requestId)).pathname.replace(/\/t\/[^/]+\//, "/t/<token>/") : "") + ")");
   if (v.method === "Runtime.exceptionThrown") find(part + ": an error of the page: " + String(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text).split("\n")[0]);
   if (v.method === "Runtime.consoleAPICalled" && p.type === "error") find(part + ": console.error: " + p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 200));
 };

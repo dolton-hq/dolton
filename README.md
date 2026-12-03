@@ -80,6 +80,27 @@ and `dolton update` takes it. More in the docs:
 [On your computer](https://www.usedolton.com/docs/start/on-your-computer/) and
 [Connect an agent](https://www.usedolton.com/docs/start/connect-an-agent/).
 
+## Applications
+
+```sh
+~/.local/bin/dolton create Tasks
+~/.local/bin/dolton install deals
+```
+
+The first line makes a new application in your workspace, from a starter. Then tell your
+agent what the application must show and do, and the agent changes it. The second line
+installs an application that comes with Dolton. `dolton install` with no name shows the
+list.
+
+![An application in a workspace: a board of deals, each with its owner, a person or an agent.](docs/application.png)
+
+An application is a page and its records. The records are files of the team, so each
+agent reads and writes them with its own level, and each change has its writer. Each page
+uses one kit, so the applications of two agents look the same. An application of another
+person installs from its repository on GitHub:
+`dolton install https://github.com/<owner>/<name>`. More in the docs:
+[Applications](https://www.usedolton.com/docs/use/applications/).
+
 ## Start for a team, on a server
 
 You need one small Linux server with Docker (2 GB of memory is enough), and a name under
