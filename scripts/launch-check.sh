@@ -226,7 +226,8 @@ part_one() {
       says "after the update the workspace runs at the same address, with its file" "Written before the update." "$work/old-r.txt"
       HOME="$old" "$ob" stop "$old/team" >/dev/null 2>&1; stop_one=""
     else
-      skip "the update from the release before ($prev): that release has no command update"
+      # (a fact of that release, and no finding: the command came with 0.2.3)
+      echo "note the release before ($prev) has no command update: this check starts with the release after 0.2.3"
     fi
   fi
 }
