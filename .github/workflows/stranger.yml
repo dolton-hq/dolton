@@ -19,6 +19,9 @@ jobs:
           node-version: 22
       - name: the check before a launch, with the release
         run: sh scripts/launch-check.sh --release
+        env:
+          # (the runners share their addresses, and GitHub limits questions with no sign-in)
+          GITHUB_TOKEN: ${{ github.token }}
   mac:
     runs-on: macos-latest
     steps:
@@ -28,3 +31,6 @@ jobs:
           node-version: 22
       - name: the files and one person on a Mac, with the release (a Mac runner has no Docker)
         run: sh scripts/launch-check.sh --release repo one
+        env:
+          # (the runners share their addresses, and GitHub limits questions with no sign-in)
+          GITHUB_TOKEN: ${{ github.token }}

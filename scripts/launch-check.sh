@@ -37,6 +37,13 @@ work=$(mktemp -d)
 found=0; passed=0; skipped=0
 ok() { passed=$((passed + 1)); echo "ok   $*"; }
 not() { found=$((found + 1)); echo "NOT  $*"; }
+# A question to the API of GitHub. GitHub limits the questions that one address asks with
+# no sign-in, and its own runners share their addresses: a run there gives its token
+# (GITHUB_TOKEN). A stranger asks with no sign-in, as before.
+api() {
+  if [ -n "${GITHUB_TOKEN:-}" ]; then curl -s -m 20 -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/$1"
+  else curl -s -m 20 "https://api.github.com/$1"; fi
+}
 skip() {
   if [ "${DOLTON_CHECK_ALLOW_SKIP:-}" = 1 ]; then skipped=$((skipped + 1)); echo "SKIPPED  $*"; else not "$* (cannot run here)"; fi
 }
@@ -80,13 +87,13 @@ part_repo() {
     done
     if [ -z "$dead" ]; then ok "each web address in the pages answers"; else not "a web address does not answer:$dead"; fi
     # the release that the install line takes
-    curl -s -m 20 "https://api.github.com/repos/$repo/releases/latest" > "$work/release.json"
+    api "repos/$repo/releases/latest" > "$work/release.json"
     tag=$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$work/release.json" | head -1)
     if [ "$tag" = "v$version" ]; then ok "the latest release is v$version, the version of the code"; else not "the latest release is ${tag:-none}, and the code is $version"; fi
     for t in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
       says "the release has the program for $t, with its sum" "dolton-$t.tar.gz.sha256" "$work/release.json"
     done
-    curl -s -m 20 "https://api.github.com/repos/$repo" > "$work/repo.json"
+    api "repos/$repo" > "$work/repo.json"
     says "GitHub reads the licence as Apache-2.0" '"spdx_id": "Apache-2.0"' "$work/repo.json"
     grep -q '"description": *"[^"]' "$work/repo.json" && ok "the repository has a description" || not "the repository has no description"
     grep -A3 '"topics"' "$work/repo.json" | grep -q '"[a-z]' && ok "the repository has topics, so a search finds it" || not "the repository has no topics"
@@ -205,7 +212,7 @@ part_one() {
   if [ "$release" = 1 ]; then
     # the release before the latest one takes the latest one, as the agent of a person does
     # it: the program is new, the workspace starts again, and its file is there
-    prev=$(curl -s -m 20 "https://api.github.com/repos/$repo/releases?per_page=5" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | sed -n 2p)
+    prev=$(api "repos/$repo/releases?per_page=5" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | sed -n 2p)
     old="$work/old"; mkdir -p "$old"; ob="$old/.local/bin/dolton"
     if [ -n "$prev" ] && (cd "$work" && HOME="$old" DOLTON_VERSION="$prev" sh "$here/install.sh") > "$work/old-install.txt" 2>&1 && "$ob" --help 2>/dev/null | grep -q "dolton update"; then
       HOME="$old" "$ob" open "$old/team" > "$work/old-open.txt" 2>&1
