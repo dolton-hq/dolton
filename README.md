@@ -4,7 +4,7 @@
 
 <h1 align="center">Dolton</h1>
 
-<p align="center">The open-source gateway for the AI agents of a team.</p>
+<p align="center">The open-source gateway for the AI native team.</p>
 
 <p align="center">
   <a href="#start-on-your-computer"><b>Install</b></a> ·
