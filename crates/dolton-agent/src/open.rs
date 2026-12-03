@@ -211,6 +211,8 @@ pub fn run(folder: &Path) -> Result<()> {
         o.dir.display()
     );
     println!("The service: {}", o.url);
+    // (the line for a person: the address that a browser opens)
+    println!("The page: {}/home", o.url);
     Ok(())
 }
 

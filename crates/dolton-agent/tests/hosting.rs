@@ -60,8 +60,9 @@ async fn the_public_port_takes_passes_of_the_door_only_and_an_agent_comes_in_at_
         assert_eq!(call(a.get(&format!("{base}/api/workspace")).set("Host", "evil.example"), None).0, 403);
         assert_eq!(call(a.post(&format!("{base}/api/messages")).set("Origin", "https://evil.example"), Some(json!({"thread": "ws#1", "body": "x"}))).0, 403);
         assert_eq!(call(a.get(&format!("{base}/api/workspace")).set("Origin", "http://localhost:3000"), None).0, 200);
-        // the service has no page, and nothing of the old pages answers
-        for gone in ["/", "/workspace.json", "/tabs/t1/", "/components/ui.js", "/api/tabs"] {
+        // the address with no path leads to the page, and nothing of the old pages answers
+        assert_eq!(call(a.get(&format!("{base}/")), None).0, 303);
+        for gone in ["/workspace.json", "/tabs/t1/", "/components/ui.js", "/api/tabs"] {
             assert_eq!(call(a.get(&format!("{base}{gone}")), None).0, 404, "{gone}");
         }
 

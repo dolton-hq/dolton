@@ -148,6 +148,8 @@ part_one() {
   stop_one="HOME='$home' '$bin' stop '$folder'"
   ok "dolton open starts a workspace and prints its address"
   [ "$(status "$addr/home")" = 200 ] && ok "the page /home answers" || not "the page /home does not answer"
+  grep -qF "The page: $addr/home" "$work/open.txt" && ok "dolton open prints the address of the page" || not "dolton open does not print the address of the page: $(head -c 200 "$work/open.txt")"
+  [ "$(curl -s -L -o /dev/null -w '%{http_code}' "$addr/")" = 200 ] && ok "the address with no path leads to the page" || not "the address with no path does not lead to the page"
   curl -s "$addr/prompt.md" > "$work/prompt.md"
   says "the prompt for an agent gives the command of Claude Code" "claude mcp add" "$work/prompt.md"
   says "the prompt for an agent gives the command of Codex" "codex mcp add" "$work/prompt.md"

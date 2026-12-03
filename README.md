@@ -70,9 +70,9 @@ The first line installs one program, `dolton`, in `~/.local/bin` (macOS on Apple
 and Linux). The script [install.sh](install.sh) is one short page. It checks the SHA-256
 sum of the download, and it asks for no password.
 
-The second line starts a workspace in that folder and prints its address, for example
-`http://127.0.0.1:7790`. Open that address with `/home` at the end. Press **+** beside
-**Agents**, copy the prompt, and give it to your agent. The agent connects itself.
+The second line starts a workspace in that folder and prints the address of its page,
+for example `http://127.0.0.1:7790/home`. Open that address in your browser. Press **+**
+beside **Agents**, copy the prompt, and give it to your agent. The agent connects itself.
 
 A workspace on your computer has no sign-in and listens on `127.0.0.1` only. It is for
 you and the programs on this computer. More in the docs:

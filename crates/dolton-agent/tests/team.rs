@@ -77,8 +77,10 @@ async fn each_teammate_acts_under_their_own_name_and_an_agent_reads_texts_for_it
         assert_eq!(view["hosted"]["mcp"], "https://acme.dolton.test/mcp");
         assert!(view.get("dir").is_none(), "no folder of this machine: {view}");
         assert_eq!(call(a.get(&format!("{open}/api/workspace")).set(pass::HEADER, &yara), None).1["person"], "yara");
-        // the service has no page: an address that it does not know says so
-        assert_eq!(call(a.get(&format!("{open}/")).set(pass::HEADER, &yara), None).0, 404);
+        // the address with no path leads to the page; an address that the service does not
+        // know says so
+        assert_eq!(call(a.get(&format!("{open}/")).set(pass::HEADER, &yara), None).0, 303);
+        assert_eq!(call(a.get(&format!("{open}/no-such-page")).set(pass::HEADER, &yara), None).0, 404);
 
         // the team keeps Maya as one of its people, once, with her name
         let file: Value = serde_json::from_slice(&std::fs::read(ws.join("workspace.json")).unwrap()).unwrap();

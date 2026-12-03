@@ -3822,6 +3822,8 @@ pub fn router(h: Http) -> Router {
         // the pages of the workspace, for a person in a browser (`admin.html`)
         .route("/admin", get(get_admin))
         .route("/home", get(get_admin))
+        // (the address that `dolton open` prints, with no path, leads to the page)
+        .route("/", get(|| async { axum::response::Redirect::to("/home") }))
         .route(
             "/api/drive/access",
             get(get_drive_access).post(post_drive_access),

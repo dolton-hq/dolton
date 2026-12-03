@@ -105,8 +105,14 @@ fn open_makes_a_team_starts_its_service_and_finds_it_again() {
     let (code, ws) = get("/api/workspace");
     let ws: Value = serde_json::from_str(&ws).unwrap();
     assert_eq!((code, ws["name"].as_str()), (200, Some("Acme pitch")));
-    // the service has no page
+    // the line for a person, and the address with no path leads to the page
+    assert!(
+        out.lines().any(|l| l == format!("The page: {url}/home")),
+        "{out}"
+    );
     let (code, words) = get("/");
+    assert!(code == 200 && words.contains("<title>"), "{code} {words}");
+    let (code, words) = get("/no-such-page");
     assert!(
         code == 404 && words.contains("The page of the workspace is at /home"),
         "{words}"

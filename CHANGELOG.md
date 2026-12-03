@@ -1,5 +1,15 @@
 # Changes
 
+## 0.2.2
+
+- `dolton open` prints the address of the page of the workspace (`The page: .../home`),
+  and the address with no path leads to that page. Before, the address that it printed
+  showed a page with the words that there is no page there.
+- The README is shorter: one line that says what Dolton is, the problem, and the two ways
+  to start. The docs are at [usedolton.com/docs](https://www.usedolton.com/docs/), and
+  this repository keeps no copy of them.
+- The check of the page in a browser tries Chrome two times before it gives up.
+
 ## 0.2.1
 
 - **A check before a launch.** `sh scripts/launch-check.sh` does each thing that a new
