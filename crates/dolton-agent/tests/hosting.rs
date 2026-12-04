@@ -182,63 +182,6 @@ async fn a_member_changes_only_an_agent_of_their_own_and_an_owner_changes_each()
     .unwrap();
 }
 
-/// The gateway reads this for the first page of a person (`GET /_frame/needs`), with a
-/// pass of that person: so a question shows on the first page of its own person only.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_question_of_an_agent_needs_its_own_person_and_only_waits_for_the_others() {
-    let tmp = tempfile::tempdir().unwrap();
-    let ws = tmp.path().to_path_buf();
-    std::fs::write(
-        ws.join("workspace.json"),
-        json!({"name": "Acme", "person": "pat", "people": [{"id": "eli", "name": "Eli Novak"}], "agents": [
-            {"name": "codex", "role": "", "person": "pat"},
-            {"name": "codex-eli", "role": "", "person": "eli", "personName": "Eli Novak"},
-        ]})
-        .to_string(),
-    )
-    .unwrap();
-    let keys = tempfile::tempdir().unwrap();
-    let door = pass::keygen(keys.path()).unwrap();
-    let key = keys.path().join("door.pk8");
-    let gate = pass::Gate::new(&door, "acme").unwrap();
-    let ws2 = ws.clone();
-    let open = tokio::task::spawn_blocking(move || {
-        let h = Http::new(&ws2);
-        dolton_agent::talk::say(&h, "codex-eli", "person", "Is the budget final?", "").unwrap();
-        http::serve_public("127.0.0.1:0", h, gate).unwrap()
-    })
-    .await
-    .unwrap();
-    let a = ureq::AgentBuilder::new().redirects(0).build();
-    tokio::task::spawn_blocking(move || {
-        let state_for = |person: &str, role: &str| {
-            let p = pass::make(&key, "acme", "person", person, role, "", 2).unwrap();
-            let (code, v, _) = call(
-                a.get(&format!("{open}/api/talk/conversations"))
-                    .set(pass::HEADER, &p),
-                None,
-            );
-            assert_eq!(code, 200, "{v}");
-            let talks = v["conversations"].as_array().unwrap().clone();
-            assert_eq!(talks.len(), 1, "{v}");
-            (
-                talks[0]["state"].as_str().unwrap().to_string(),
-                talks[0]["messages"][0]["text"]
-                    .as_str()
-                    .unwrap()
-                    .to_string(),
-            )
-        };
-        assert_eq!(
-            state_for("eli", "member"),
-            ("needs_you".to_string(), "Is the budget final?".to_string())
-        );
-        assert_eq!(state_for("pat", "owner").0, "waiting");
-    })
-    .await
-    .unwrap();
-}
-
 /// The gateway's runner is no person of the team: its pass opens the one address that
 /// does what is due, and its name is not put on the list of the people.
 #[tokio::test(flavor = "multi_thread")]

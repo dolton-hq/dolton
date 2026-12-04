@@ -197,13 +197,7 @@ async fn two_agents_of_a_team_read_each_others_cards_and_talk() {
         assert!(!refused, "{words}");
         let (words, _) = chief.call("wait_for_work", json!({"timeout_s": 5}));
         assert!(words.contains("A message for you from builder") && words.contains("message> The page /prices."), "{words}");
-        // the person's list of conversations of before has none of it: a message between agents is kept in the drive
-        let talk = || -> Value { ureq::get(&format!("{base}/api/talk/conversations")).call().unwrap().into_json().unwrap() };
-        let of = |v: &Value, id: &str| v["conversations"].as_array().unwrap().iter().find(|c| c["id"] == id).cloned().unwrap();
-        assert_eq!(talk()["conversations"].as_array().map(Vec::len), Some(0), "{}", talk());
-
         let _tester = Agent::start(&base, "tester");
-        let _ = of;
 
         // the agents as the person's screen reads them
         let v: Value = ureq::get(&format!("{base}/api/talk/agents")).call().unwrap().into_json().unwrap();

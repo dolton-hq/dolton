@@ -1151,13 +1151,12 @@ const EMPTY_PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>New appl
 
 // ---------------------------------------------------------------- what the team knows
 
-/// What a page reads of the team: `agents`, `conversations`, `notes` (the first
+/// What a page reads of the team: `agents`, `notes` (the first
 /// page of the shared notes), `applications` (each with the address of its page, when it
 /// lives here) or `me` (the person of the page). Nothing is changed.
 pub fn team(h: &Http, what: &str, person: &str) -> Result<Value> {
     Ok(match what {
         "agents" => json!({"agents": crate::talk::agents(h)?}),
-        "conversations" => json!({"conversations": crate::talk::conversations(h)?}),
         "notes" => {
             let ws = h.load()?;
             let text =
@@ -1195,7 +1194,7 @@ pub fn team(h: &Http, what: &str, person: &str) -> Result<Value> {
             json!({"id": person, "name": name, "team": ws.name})
         }
         _ => bail!(
-            "a page reads agents, conversations, notes, applications or me of the team, not {what:?}"
+            "a page reads agents, notes, applications or me of the team, not {what:?}"
         ),
     })
 }

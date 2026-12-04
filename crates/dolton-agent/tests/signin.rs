@@ -413,54 +413,6 @@ async fn an_agent_of_a_team_uses_a_product_through_dolton_and_each_call_is_kept(
     .unwrap();
 }
 
-#[test]
-fn the_question_that_asks_for_a_sign_in_ends_when_the_team_has_the_sign_in() {
-    let p = product();
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("workspace.json"),
-        r#"{"name": "ACME", "person": "yara", "agents": [{"name": "builder", "role": ""}], "tabs": [{"id": "t2", "title": "Granola"}]}"#,
-    )
-    .unwrap();
-    let mut h = dolton_agent::http::Http::new(dir.path());
-    let signins = Signins::with(dir.path(), Some("k"), true).unwrap();
-    h.signins = Some(signins.clone());
-    let ask = |words: &str| {
-        h.inbox
-            .asks
-            .open("builder", words, "yara", &json!({}))
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    };
-    let for_sign_in = ask(&format!(
-        "{} open Granola under Applications and press Sign in.",
-        dolton_agent::talk::signin_ask("Granola")
-    ));
-    let other = ask("Which price is right for the plan?");
-    let done = |id: &str| -> bool {
-        dolton_agent::talk::conversations(&h)
-            .unwrap()
-            .iter()
-            .find(|c| c["id"] == id)
-            .unwrap()["done"]
-            == true
-    };
-    // no sign-in yet: the question waits for the person
-    assert!(!done(&for_sign_in) && !done(&other));
-
-    let connector = format!("{}/mcp", p.lock().unwrap().base);
-    let start = signins.begin("t2", &connector, BACK, "yara").unwrap();
-    let state = approve(&p, start["url"].as_str().unwrap());
-    signins.finish(&state, "good-code").unwrap();
-
-    // the team has the sign-in: the question is done, and nobody had to answer it; a
-    // question about another thing stays
-    assert!(done(&for_sign_in));
-    assert!(!done(&other));
-}
-
 /// A product that asks for no sign-in (a public server): a person is in at once with no
 /// token, and its tools run. A product that asks for a sign-in is not open.
 #[test]

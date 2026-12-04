@@ -1392,7 +1392,6 @@ async fn post_connector_callback(
         // the sign-in is kept for the person who started it, and for no other person
         let (tab, kept) = signins_of(&h)?.finish(&b.state, &b.code)?;
         // the question that asked for this sign-in is answered by the sign-in itself
-        crate::talk::close_signin_asks(&h);
         let title = h
             .load()?
             .tabs
@@ -1434,11 +1433,6 @@ async fn post_connector_signout(
 }
 
 // ------------------------------------------------------------- the inbox
-
-/// `GET /api/inbox`: each conversation that waits for an agent, and the counts.
-async fn get_inbox(State(h): State<Http>) -> Response {
-    Json(h.inbox.state().summary()).into_response()
-}
 
 /// `GET /api/agents/<name>/access`: each application that the agents use through Dolton,
 /// with the level of this agent (`crate::consent`).
@@ -1739,45 +1733,6 @@ async fn post_talk_card(State(h): State<Http>, pass: Pass, Json(req): Json<Value
     let run = blocking(move || {
         crate::talk::set_card(&h, &agent, &card, can, groups)?;
         Ok(json!({"text": "Your card is set."}))
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
-    }
-}
-
-/// `{"agent", "thread", "text", "waits"}` says more on one.
-/// The body names the agent that speaks, so only an agent's own session may call it (on
-/// the team's own port). A person who comes through the public port is not an agent.
-async fn post_talk_say(State(h): State<Http>, who: Pass, Json(req): Json<Value>) -> Response {
-    if who.as_ref().is_some_and(|w| w.kind == "person") {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(json!({"error": "a person does not write as an agent: write to the agent with a message"})),
-        )
-            .into_response();
-    }
-    let run = blocking(move || {
-        let word = |k: &str| req[k].as_str().unwrap_or("").trim().to_string();
-        let text = if word("thread").is_empty() {
-            crate::talk::say_or_tell(
-                &h,
-                &word("agent"),
-                &word("to"),
-                &word("text"),
-                &word("project"),
-                req["tell"] == true,
-            )?
-        } else {
-            crate::talk::say_more(
-                &h,
-                &word("agent"),
-                &word("thread"),
-                &word("text"),
-                req["waits"] == true,
-            )?
-        };
-        Ok(json!({"text": text}))
     });
     match run.await {
         Ok(v) => Json(v).into_response(),
@@ -2543,31 +2498,15 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
             Ok(())
         })?;
         let text = if kind == Some(crate::applications::Kind::Mcp) {
-            // the sign-in is the person's: the request shows in their Needs you, with a
-            // link to the page of the application
-            let asked = crate::talk::say(
-                &h,
-                &agent,
-                "person",
-                &format!(
-                    "{} open {} under Applications and press Sign in. I connected it for the work that you asked for. After your sign-in your agents can use it. Each other person of the workspace signs in for themself.",
-                    crate::talk::signin_ask(&tab.title), tab.title
-                ),
-                "",
-            );
+            // the sign-in is the person's
             format!(
-                "\"{}\" is connected. Each person signs in to it for their own agents: {}. After the sign-in of your person, you use it with the tool app.",
-                tab.title,
-                if asked.is_ok() {
-                    "the request to sign in is in the person's Needs you"
-                } else {
-                    "ask your person to open it under Applications and to sign in"
-                }
+                "\"{}\" is connected. Each person signs in to it for their own agents: ask your person to open it under Applications and to sign in. After the sign-in of your person, you use it with the tool app.",
+                tab.title
             )
         } else if kind == Some(crate::applications::Kind::Web) {
             format!(
-                "\"{}\" is connected. Each agent reads it through Dolton now: app with tool read_page. Dolton reads it as a visitor sees it, with no sign-in of your person, because an agent connected it. When the page needs the person's sign-in, the person turns it on on the page of \"{}\" under Applications.",
-                tab.title, tab.title
+                "\"{}\" is connected as a link for the people of the team. An agent acts in it only when it has an MCP server and a person connects that server under Applications.",
+                tab.title
             )
         } else {
             format!(
@@ -2723,44 +2662,6 @@ async fn get_application_export(
     }
 }
 
-/// The conversations of the team, the newest first, for the person's screen.
-async fn get_talk_conversations(State(h): State<Http>, pass: Pass) -> Response {
-    let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-    match blocking(move || {
-        // the acts of an agent that worked on no conversation: its own page shows them
-        let loose: Vec<Value> = crate::talk::act_lines(&h)?
-            .into_iter()
-            .filter(|l| l["thread"].as_str().is_none_or(str::is_empty))
-            .collect();
-        // the news of the service to an agent is no conversation: the list does not
-        // hold it. The news that still waits is given apart, for the wake of a team on
-        // this computer
-        let (news, list): (Vec<Value>, Vec<Value>) = crate::talk::threads(&h)?
-            .into_iter()
-            .partition(|c| c["news"] == true);
-        let news: Vec<Value> = news.into_iter().filter(|c| c["done"] != true).collect();
-        Ok((list, news, loose))
-    })
-    .await
-    {
-        Ok((mut list, news, loose)) => {
-            // a question waits for its own person: for the other people of the team it
-            // is work that waits for that person, and not a thing in their Needs you
-            for c in &mut list {
-                let theirs = c["person"].as_str().is_some_and(|p| p != me);
-                if c["state"] == "needs_you" && theirs {
-                    c["state"] = json!("waiting");
-                    c["turn"] = c["person"].clone();
-                    c["turn_name"] = c["person_name"].clone();
-                }
-            }
-            Json(json!({"conversations": list, "news": news, "acts": loose, "me": me}))
-                .into_response()
-        }
-        Err(e) => bad(e),
-    }
-}
-
 async fn delete_session(State(h): State<Http>, UrlPath(session): UrlPath<String>) -> Response {
     let was = h.sessions.end(&session);
     Json(json!({"ended": was})).into_response()
@@ -2807,7 +2708,6 @@ pub fn router(h: Http) -> Router {
         .route("/api/sessions", post(post_session))
         .route("/api/sessions/{session}", delete(delete_session))
         // the mailbox of each agent
-        .route("/api/inbox", get(get_inbox))
         .route("/api/inbox/wait", post(post_inbox_wait))
         .route("/api/inbox/news", post(post_inbox_news))
         .route("/api/inbox/release", post(post_inbox_release))
@@ -2828,8 +2728,6 @@ pub fn router(h: Http) -> Router {
         .route("/api/applications/{id}/export", get(get_application_export))
         .route("/api/talk/agents", get(get_talk_agents))
         .route("/api/talk/card", post(post_talk_card))
-        .route("/api/talk/say", post(post_talk_say))
-        .route("/api/talk/conversations", get(get_talk_conversations))
         // the boards: where the people and the agents lay work out and decide on it
         // the applications that the team connected
         .route(
@@ -2903,7 +2801,6 @@ const BIND: &str = "127.0.0.1";
 /// Returns the address once it is bound.
 pub fn serve(port: u16, h: Http) -> Result<String> {
     let addr = format!("{BIND}:{port}");
-    crate::talk::repair_person_word(&h);
     crate::notice::feeds_left(&h);
     crate::notice::catch_up(&h);
     // the inbox reads the conversations of the team while the service runs

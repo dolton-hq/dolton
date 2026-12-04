@@ -1138,47 +1138,6 @@ pub fn news(service: Option<&str>, agent: &str, session: &str) -> Option<String>
         .map(str::to_string)
 }
 
-/// Why a session may not write on a conversation (`id`: the thread or one of its
-/// messages), from the inbox as a whole (`summary`): another session took it, or it
-/// waits for another agent. One message has one owner.
-pub fn held_elsewhere(summary: &Value, agent: &str, session: &str, id: &str) -> Option<String> {
-    let i = summary["items"].as_array()?.iter().find(|i| {
-        i["thread"] == id
-            || i["comment"]["id"] == id
-            || i["new"]
-                .as_array()
-                .is_some_and(|n| n.iter().any(|m| m["id"] == id))
-    })?;
-    let thread = i["thread"].as_str().unwrap_or(id);
-    if i["state"] == "picked" {
-        let (by, s) = (
-            i["by"].as_str().unwrap_or(""),
-            i["session"].as_str().unwrap_or(""),
-        );
-        // one agent answers each message: a second session of that same agent is still
-        // that agent (a client that opens a new session for each call, a connection
-        // that started again)
-        return (s != session && by != agent).then(|| format!("conversation {thread} is taken by {by} (session {s}): one agent answers each message, so leave it to them. Call wait_for_work for the messages that are yours."));
-    }
-    let to = i["agent"].as_str().unwrap_or("");
-    (!to.is_empty() && to != agent).then(|| {
-        format!("conversation {thread} waits for {to}, not for you: leave it to them. Call wait_for_work for the messages that are yours.")
-    })
-}
-
-/// The refusal of an answer on a conversation that is not this session's, through the
-/// service; None when it may write, or the service does not answer.
-pub fn check_owner(service: Option<&str>, agent: &str, session: &str, id: &str) -> Option<String> {
-    let v = ask(
-        &format!("{}/api/inbox", service?),
-        "GET",
-        None,
-        Duration::from_secs(5),
-    )
-    .ok()?;
-    held_elsewhere(&v, agent, session, id)
-}
-
 /// The session ends: its items go back to the queue, and an open wait of it ends.
 pub fn release_session(service: Option<&str>, session: &str, one_session_agent: Option<&str>) {
     if let Some(url) = service {
@@ -1562,51 +1521,6 @@ mod tests {
         st.update(&[any, one], "pat");
         assert_eq!(st.remaining("claude-code-a1b2"), 2);
         assert!(st.items.iter().all(|i| i.agent.is_empty()));
-    }
-
-    #[test]
-    fn a_conversation_that_another_session_took_is_not_yours_to_answer() {
-        let mut st = State::new();
-        let mut any = thread("ws#1", "2026-10-23T10:00:01Z", json!([]));
-        any["to"] = json!(ANY_AGENT);
-        let mut one = thread("ws#2", "2026-10-23T10:00:02Z", json!([]));
-        one["to"] = json!("writer");
-        st.update(&[any, one], "pat");
-        let sum = st.summary();
-        assert_eq!(
-            held_elsewhere(&sum, "codex", "s2", "ws#1"),
-            None,
-            "queued for any agent: no owner yet"
-        );
-        assert!(held_elsewhere(&sum, "codex", "s2", "ws#2")
-            .unwrap()
-            .contains("waits for writer"));
-        assert_eq!(held_elsewhere(&sum, "writer", "s3", "ws#2"), None);
-        assert_eq!(
-            st.take("claude-code-xfzy", "s1", 1, Instant::now()).len(),
-            1
-        );
-        let sum = st.summary();
-        assert_eq!(
-            held_elsewhere(&sum, "claude-code-xfzy", "s1", "ws#1"),
-            None,
-            "the holder writes"
-        );
-        let no = held_elsewhere(&sum, "codex", "s2", "ws#1").unwrap();
-        assert!(
-            no.starts_with("conversation ws#1 is taken by claude-code-xfzy (session s1)"),
-            "{no}"
-        );
-        assert_eq!(
-            held_elsewhere(&sum, "claude-code-xfzy", "s7", "ws#1"),
-            None,
-            "another session of the same agent is that agent: it writes"
-        );
-        assert_eq!(
-            held_elsewhere(&sum, "codex", "s2", "ws#9"),
-            None,
-            "a conversation not in the inbox"
-        );
     }
 
     #[test]

@@ -310,7 +310,6 @@ fn an_agent_that_calls_the_port_is_not_the_person() {
             ("DELETE", "/api/agents/builder"),
             ("POST", "/api/workspace/name"),
             ("POST", "/api/applications/t2/allow"),
-            ("GET", "/api/talk/conversations"),
         ] {
             let r = with(ureq::request(method, &format!("{base}{path}")));
             let r = if method == "GET" || method == "DELETE" {
