@@ -111,15 +111,6 @@ enum Cmd {
         /// The folder of the team
         folder: PathBuf,
     },
-    /// Set a firm up in one command: read the folder of its code and documents, write
-    /// what was found into the drive of the team, and print the one prompt for an agent
-    Onboard {
-        /// The folder of the firm's code and documents
-        folder: PathBuf,
-        /// The folder of the team (the current folder by default)
-        #[arg(long)]
-        workspace: Option<PathBuf>,
-    },
     /// Stop the service of a team (the current folder by default)
     Stop { folder: Option<PathBuf> },
     /// Make a new application in a workspace on this computer, from the starter of the kit
@@ -407,32 +398,6 @@ where
             })
         }
         Cmd::Open { folder } => crate::open::run(&folder),
-        Cmd::Onboard { folder, workspace } => {
-            let dir = std::path::absolute(workspace.unwrap_or_else(|| PathBuf::from(".")))?;
-            crate::open::ensure_workspace(&dir)?;
-            let ws = crate::workspace::Workspace::load(&dir)?;
-            let scan = crate::onboard::scan(&folder)?;
-            let today = crate::journal::local_text(crate::journal::now_ms());
-            let page = crate::onboard::page(&scan, &today[..10]);
-            let said = crate::drive::Drive::new(&dir).write_as_person(
-                &ws,
-                &ws.person(),
-                crate::onboard::SCAN_PATH,
-                &page,
-                "the scan of the firm's folder",
-                &format!("dolton-agent onboard, the folder {}", scan.folder),
-            )?;
-            println!(
-                "Read {} files of {}: {} tools of agents, {} systems, {} documents on how the work is done, {} instructions for agents.",
-                scan.files, scan.folder, scan.servers.len(), scan.systems.len(), scan.procedures.len(), scan.instructions.len()
-            );
-            println!("{said}");
-            println!(
-                "\nNow give this prompt to an agent of the team:\n\n  {}\n",
-                crate::onboard::PROMPT
-            );
-            Ok(())
-        }
         Cmd::Check { port } => {
             let url = format!("http://127.0.0.1:{port}/api/check");
             let answer = match ureq::get(&url)

@@ -173,7 +173,6 @@ pub fn is_own_tool(tab: &Tab) -> bool {
     // a page that an agent put in is read as a visitor sees it: Dolton looks for no server
     // of it, and no person is sent to a sign-in that an agent chose
     crate::applications::kind_of(tab) == Some(crate::applications::Kind::Web)
-        && tab.repo.is_empty()
         && tab.by_agent.trim().is_empty()
 }
 
@@ -256,9 +255,11 @@ pub fn sign_in_at(h: &Http, id: &str) -> Result<(Tab, String)> {
 
 /// What is missing, for an agent, when a tool has no MCP server.
 fn missing(tab: &Tab) -> String {
-    let at = crate::door::origin(&tab.web).unwrap_or_default();
+    let at = url::Url::parse(tab.web.trim())
+        .map(|u| u.origin().ascii_serialization())
+        .unwrap_or_default();
     format!(
-        "\"{}\" has no MCP server, so Dolton reads its page for you (read_page) and cannot act in it. To act in it, the tool needs an MCP server at {at}/mcp that asks for a sign-in, as the MCP authorization rules say. Tell your person: the page of \"{}\" under Applications gives the words for the agent that built the tool.",
+        "\"{}\" has no MCP server, so Dolton cannot act in it. To act in it, the tool needs an MCP server at {at}/mcp that asks for a sign-in, as the MCP authorization rules say. Tell your person: the page of \"{}\" under Applications gives the words for the agent that built the tool.",
         tab.title, tab.title
     )
 }
@@ -300,8 +301,7 @@ pub fn add_tools(h: &Http, tab: &Tab, agent: &str, tools: &mut Value) {
                 .as_array()
                 .cloned()
                 .unwrap_or_default()
-                .into_iter()
-                .filter(|t| t["name"] != crate::connector::READ_PAGE);
+                .into_iter();
             if let Some(list) = tools["server"].as_array_mut() {
                 list.extend(own);
             }

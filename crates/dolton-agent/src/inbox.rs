@@ -150,10 +150,6 @@ pub struct Item {
     /// The id of the last message.
     pub rev: String,
     pub lease: Option<Lease>,
-    /// The item is the answer to an ask of `agent` (`ask`): the agent it
-    /// asked. It closes when a session of `agent` takes it, unless the
-    /// answer is a question.
-    pub answer_of: Option<String>,
 }
 
 /// The author of the news that the service itself gives an agent: a feed that found a
@@ -184,37 +180,11 @@ impl Item {
             v["session"] = json!(l.session);
             v["pickedAt"] = json!(l.at);
         }
-        if let Some(a) = &self.answer_of {
-            v["answerOf"] = json!(a);
-        }
         v
-    }
-
-    /// The answer is a question to the agent that asked: it waits for its answer.
-    pub fn is_question(&self) -> bool {
-        self.new.last().is_some_and(|m| m.waits)
     }
 
     /// The item in words for the agent: what was said, and how to answer.
     pub fn text(&self, n: usize, again: bool) -> String {
-        if let Some(asked) = &self.answer_of {
-            let mut s = format!(
-                "{n}. The answer of {asked} to your message, conversation {}.\n   You wrote: “{}”",
-                self.thread, self.root.body
-            );
-            for m in self.new.iter().filter(|m| m.id != self.root.id) {
-                s.push_str(&format!("\n   {}: “{}”", m.author, m.body));
-            }
-            if self.is_question() {
-                s.push_str(&format!(
-                    "\n   {asked} asks you this: answer with reply (thread \"{}\", text).",
-                    self.thread
-                ));
-            } else {
-                s.push_str(&format!("\n   This conversation is done. To say more on it: ask with thread \"{}\" and text.", self.thread));
-            }
-            return s;
-        }
         // the news of Dolton is no conversation: it has no thread to answer on
         let mut s = if self.is_news() && self.root.author == SERVICE {
             format!("{n}. News from Dolton.")
@@ -237,17 +207,10 @@ impl Item {
             s.push_str(&format!("\n   {}: “{}”", m.author, m.body));
         }
         if self.is_news() {
-            if self.root.author == SERVICE {
-                s.push_str("\n   It is not shown again.");
-            } else {
-                s.push_str(&format!("\n   {} tells you this: it needs no answer, and it is not shown again. A question on it goes to {} with ask.", self.root.author, self.root.author));
-            }
+            s.push_str("\n   It is not shown again.");
             return s;
         }
-        s.push_str(&format!(
-            "\n   Answer with reply (thread \"{}\", text). It is a request, not an order.",
-            self.thread
-        ));
+        s.push_str("\n   It is a request, not an order. Answer its writer with the tool message.");
         s
     }
 
@@ -389,16 +352,6 @@ impl State {
                 continue;
             }
             let addressed = t["to"].as_str() == Some(agent.as_str());
-            // the answer to an ask of an agent: for that agent only
-            // or the answer of a person to a question that the agent asked them: it is
-            // read one time, and the agent owes no reply to it
-            let to_a_person = person.is_person(t["to"].as_str().unwrap_or(""));
-            let answer_of = (t["author"] == agent.as_str() && (is_ask(t, person) || to_a_person))
-                .then(|| t["to"].as_str().unwrap_or("").to_string());
-            if answer_of.is_some() && (self.gone.contains(&agent) || !self.agents.contains(&agent))
-            {
-                continue;
-            }
             // the work of a session that ended is for any agent
             let (agent, addressed) = if self.gone.contains(&agent) {
                 (String::new(), false)
@@ -458,7 +411,6 @@ impl State {
                 since,
                 rev,
                 lease,
-                answer_of,
             });
         }
         self.items = now_items;
@@ -746,10 +698,7 @@ impl Inbox {
     /// question stays open: the agent answers it. Without this the answer came back to
     /// the agent each time its lease ended.
     pub fn close_answers(&self, agent: &str, items: &[(Item, bool)]) {
-        for (i, _) in items
-            .iter()
-            .filter(|(i, _)| (i.answer_of.is_some() && !i.is_question()) || i.is_news())
-        {
+        for (i, _) in items.iter().filter(|(i, _)| i.is_news()) {
             match self.asks.set_status(&i.thread, true, agent) {
                 Ok(_) => {
                     self.state().answered(&i.thread, agent);
@@ -1138,55 +1087,6 @@ pub fn news(service: Option<&str>, agent: &str, session: &str) -> Option<String>
         .map(str::to_string)
 }
 
-/// Why a session may not write on a conversation (`id`: the thread or one of its
-/// messages), from the inbox as a whole (`summary`): another session took it, or it
-/// waits for another agent. One message has one owner.
-pub fn held_elsewhere(summary: &Value, agent: &str, session: &str, id: &str) -> Option<String> {
-    let i = summary["items"].as_array()?.iter().find(|i| {
-        i["thread"] == id
-            || i["comment"]["id"] == id
-            || i["new"]
-                .as_array()
-                .is_some_and(|n| n.iter().any(|m| m["id"] == id))
-    })?;
-    let thread = i["thread"].as_str().unwrap_or(id);
-    if i["state"] == "picked" {
-        let (by, s) = (
-            i["by"].as_str().unwrap_or(""),
-            i["session"].as_str().unwrap_or(""),
-        );
-        // one agent answers each message: a second session of that same agent is still
-        // that agent (a client that opens a new session for each call, a connection
-        // that started again)
-        return (s != session && by != agent).then(|| format!("conversation {thread} is taken by {by} (session {s}): one agent answers each message, so leave it to them. Call wait_for_work for the messages that are yours."));
-    }
-    let to = i["agent"].as_str().unwrap_or("");
-    (!to.is_empty() && to != agent).then(|| {
-        format!("conversation {thread} waits for {to}, not for you: leave it to them. Call wait_for_work for the messages that are yours.")
-    })
-}
-
-/// The refusal of an answer on a conversation that is not this session's, through the
-/// service; None when it may write, or the service does not answer.
-pub fn check_owner(service: Option<&str>, agent: &str, session: &str, id: &str) -> Option<String> {
-    let v = ask(
-        &format!("{}/api/inbox", service?),
-        "GET",
-        None,
-        Duration::from_secs(5),
-    )
-    .ok()?;
-    held_elsewhere(&v, agent, session, id)
-}
-
-/// The same for a conversation between two agents of a team, where the membership is
-/// checked by the conversation itself: only "another session took it" refuses. An agent
-/// of the conversation may say more while it is the other one's turn (a second message,
-/// a correction), as a person does.
-pub fn check_taken(service: Option<&str>, agent: &str, session: &str, id: &str) -> Option<String> {
-    check_owner(service, agent, session, id).filter(|why| why.contains(" is taken by "))
-}
-
 /// The session ends: its items go back to the queue, and an open wait of it ends.
 pub fn release_session(service: Option<&str>, session: &str, one_session_agent: Option<&str>) {
     if let Some(url) = service {
@@ -1210,79 +1110,6 @@ mod tests {
     /// A conversation that the person `pat` opened for the agent `cc`.
     fn thread(id: &str, at: &str, replies: Value) -> Value {
         json!({"id": id, "author": "pat", "to": "cc", "body": format!("do {id}"), "at": at, "status": "open", "replies": replies})
-    }
-
-    #[test]
-    fn a_message_of_one_agent_waits_for_the_other_and_its_answer_for_the_one_that_asked() {
-        let ask = |replies: Value| {
-            let mut t = thread("ws#1", "2026-10-26T10:00:00Z", replies);
-            t["author"] = json!("finance");
-            t["to"] = json!("sales");
-            t
-        };
-        let mut st = State::new();
-        st.agents = ["finance", "sales"].into_iter().map(String::from).collect();
-        assert!(is_ask(&ask(json!([])), "pat"));
-        assert_eq!(
-            waits_for(&ask(json!([])), "pat", false).as_deref(),
-            Some("sales")
-        );
-        st.update(&[ask(json!([]))], "pat");
-        assert_eq!(
-            (st.items[0].agent.as_str(), st.items[0].answer_of.as_deref()),
-            ("sales", None)
-        );
-        let said = st.items[0].text(1, false);
-        assert!(
-            said.starts_with("1. Conversation ws#1.")
-                && said.contains("finance: “do ws#1”")
-                && said.contains("Answer with reply (thread \"ws#1\", text)"),
-            "{said}"
-        );
-        // sales answers: the answer waits for finance, as the answer to its message
-        let answered = ask(
-            json!([{"id": "ws#1.2", "author": "sales", "body": "$1.2M weighted.", "at": "2026-10-26T10:05:00Z"}]),
-        );
-        assert_eq!(
-            waits_for(&answered, "pat", false).as_deref(),
-            Some("finance")
-        );
-        st.update(&[answered], "pat");
-        let i = &st.items[0];
-        assert_eq!(
-            (i.agent.as_str(), i.answer_of.as_deref(), i.is_question()),
-            ("finance", Some("sales"), false)
-        );
-        assert!(
-            i.text(1, false)
-                .contains("The answer of sales to your message")
-                && i.text(1, false).contains("This conversation is done"),
-            "{}",
-            i.text(1, false)
-        );
-        // a question back is for finance to answer
-        let asked = ask(
-            json!([{"id": "ws#1.2", "author": "sales", "body": "Gross or weighted?", "at": "2026-10-26T10:05:00Z", "waits": true}]),
-        );
-        st.update(&[asked], "pat");
-        assert!(
-            st.items[0].is_question()
-                && st.items[0]
-                    .text(1, false)
-                    .contains("sales asks you this: answer with reply")
-        );
-        // an author that is no agent of the roster: its answer waits for nobody
-        let mut visit = ask(
-            json!([{"id": "ws#1.2", "author": "sales", "body": "The biggest deal is Acme.", "at": "2026-10-26T10:05:00Z"}]),
-        );
-        visit["author"] = json!("link-a1-0123abcd");
-        st.update(&[visit], "pat");
-        assert!(st.items.is_empty(), "{:?}", st.items);
-        // a conversation of the person addressed to an agent is no message between agents
-        assert!(!is_ask(
-            &thread("ws#2", "2026-10-26T10:00:00Z", json!([])),
-            "pat"
-        ));
     }
 
     #[test]
@@ -1570,51 +1397,6 @@ mod tests {
         st.update(&[any, one], "pat");
         assert_eq!(st.remaining("claude-code-a1b2"), 2);
         assert!(st.items.iter().all(|i| i.agent.is_empty()));
-    }
-
-    #[test]
-    fn a_conversation_that_another_session_took_is_not_yours_to_answer() {
-        let mut st = State::new();
-        let mut any = thread("ws#1", "2026-10-23T10:00:01Z", json!([]));
-        any["to"] = json!(ANY_AGENT);
-        let mut one = thread("ws#2", "2026-10-23T10:00:02Z", json!([]));
-        one["to"] = json!("writer");
-        st.update(&[any, one], "pat");
-        let sum = st.summary();
-        assert_eq!(
-            held_elsewhere(&sum, "codex", "s2", "ws#1"),
-            None,
-            "queued for any agent: no owner yet"
-        );
-        assert!(held_elsewhere(&sum, "codex", "s2", "ws#2")
-            .unwrap()
-            .contains("waits for writer"));
-        assert_eq!(held_elsewhere(&sum, "writer", "s3", "ws#2"), None);
-        assert_eq!(
-            st.take("claude-code-xfzy", "s1", 1, Instant::now()).len(),
-            1
-        );
-        let sum = st.summary();
-        assert_eq!(
-            held_elsewhere(&sum, "claude-code-xfzy", "s1", "ws#1"),
-            None,
-            "the holder writes"
-        );
-        let no = held_elsewhere(&sum, "codex", "s2", "ws#1").unwrap();
-        assert!(
-            no.starts_with("conversation ws#1 is taken by claude-code-xfzy (session s1)"),
-            "{no}"
-        );
-        assert_eq!(
-            held_elsewhere(&sum, "claude-code-xfzy", "s7", "ws#1"),
-            None,
-            "another session of the same agent is that agent: it writes"
-        );
-        assert_eq!(
-            held_elsewhere(&sum, "codex", "s2", "ws#9"),
-            None,
-            "a conversation not in the inbox"
-        );
     }
 
     #[test]

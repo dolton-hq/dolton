@@ -31,7 +31,6 @@ use serde_json::{json, Value};
 /// What a link is: a repository, the MCP server of a product, or a website.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
-    Repository,
     Mcp,
     Web,
     /// It lives in the workspace (`crate::inapp`).
@@ -41,7 +40,6 @@ pub enum Kind {
 impl Kind {
     pub fn as_str(self) -> &'static str {
         match self {
-            Kind::Repository => "repository",
             Kind::Mcp => "mcp",
             Kind::Web => "web",
             Kind::Hosted => "hosted",
@@ -129,22 +127,6 @@ pub fn read(words: &str) -> Result<Link> {
     if w.is_empty() {
         bail!("Give the link of the application: its web address, its GitHub repository, or the address of its MCP server.");
     }
-    let github = w.contains("github.com") || (!w.contains("://") && !w.contains('.'));
-    if github {
-        if let Some((name, url)) = crate::workspace::repo_of(w).filter(|(_, url)| !url.is_empty()) {
-            return Ok(Link {
-                kind: Kind::Repository,
-                name: capital(
-                    &name
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or(&name)
-                        .replace(['-', '_'], " "),
-                ),
-                address: url,
-            });
-        }
-    }
     let whole = if w.contains("://") {
         w.to_string()
     } else {
@@ -175,8 +157,6 @@ pub fn kind_of(tab: &Tab) -> Option<Kind> {
         Some(Kind::Hosted)
     } else if !tab.connector.is_empty() {
         Some(Kind::Mcp)
-    } else if !tab.repo.is_empty() && tab.repo == tab.web.trim_end_matches('/') {
-        Some(Kind::Repository)
     } else if !tab.web.is_empty() {
         Some(Kind::Web)
     } else {
@@ -198,25 +178,13 @@ pub fn address_of(tab: &Tab) -> &str {
 /// app read one from its page or the list of integrations names it; else the name comes
 /// from the link. `code`: for a website that the team built, the repository of its code
 /// (empty: none). An application that the team has already is given back as it is.
-pub fn connect(h: &Http, link: &str, title: &str, code: &str) -> Result<Tab> {
+pub fn connect(h: &Http, link: &str, title: &str) -> Result<Tab> {
     // the link for everybody of an application of another workspace: the person takes a
     // copy of it, which lives here
     if crate::inapp::is_share_link(link) {
         return crate::inapp::copy_in(h, link, title);
     }
     let link = read(link)?;
-    let code = match code.trim() {
-        "" => None,
-        c => {
-            let repo = read(c)?;
-            if repo.kind != Kind::Repository || link.kind != Kind::Web {
-                bail!(
-                    "Give the address where the app runs, and the GitHub repository of its code."
-                );
-            }
-            Some(repo.address)
-        }
-    };
     let ws = h.load()?;
     if let Some(have) = ws.tabs.iter().find(|t| {
         kind_of(t).is_some()
@@ -228,20 +196,10 @@ pub fn connect(h: &Http, link: &str, title: &str, code: &str) -> Result<Tab> {
         "" => link.name.clone(),
         t => t.chars().take(60).collect(),
     };
-    let address = Some(link.address.clone());
     h.add_tab(&NewTab {
         title,
         connector: (link.kind == Kind::Mcp).then(|| link.address.clone()),
-        web: if link.kind == Kind::Mcp {
-            None
-        } else {
-            address.clone()
-        },
-        repo: if link.kind == Kind::Repository {
-            address
-        } else {
-            code
-        },
+        web: (link.kind != Kind::Mcp).then(|| link.address.clone()),
         app: link.kind == Kind::Web,
         hosted: false,
     })
@@ -292,11 +250,9 @@ pub fn list_for(h: &Http, reader: &str) -> Result<Vec<Value>> {
                     .and_then(|s| s.get(&t.id, reader))
                     .is_some_and(|k| crate::signin::public(&t.id, &k)["signed_in"] == true)
             });
-            // a product that a person lets Dolton read: its changes are kept
-            let reads = (kind == Kind::Mcp).then(|| crate::feed::is_on(&h.dir, &t.id));
             Some(json!({
                 "id": t.id, "title": t.title, "kind": kind.as_str(),
-                "address": address_of(t), "signed_in": signed_in, "reads": reads,
+                "address": address_of(t), "signed_in": signed_in,
                 // a product that asks for no sign-in
                 "open": h.signins.as_ref().and_then(|s| s.get(&t.id, reader)).is_some_and(|k| k.is_open()),
                 "gateway": through_dolton(h, t), "off": t.off, "read": t.read, "daily": t.daily, "by_agent": t.by_agent,
@@ -307,14 +263,6 @@ pub fn list_for(h: &Http, reader: &str) -> Result<Vec<Value>> {
             }))
         })
         .collect())
-}
-
-/// If Dolton reads the page of this application with the person's own sign-in: a website
-/// that a person connected, or one for which a person turned their sign-in on. A page that
-/// an agent connected is read as a visitor sees it: an agent must not pick an address and
-/// read it as the person.
-pub fn with_sign_in(tab: &Tab) -> bool {
-    tab.by_agent.is_empty()
 }
 
 /// A person turns their sign-in on for a page that an agent connected.
@@ -442,12 +390,6 @@ mod tests {
 
     #[test]
     fn a_link_is_a_repository_an_mcp_server_or_a_website() {
-        let repo = read(" https://github.com/lakeside/crm.git ").unwrap();
-        assert_eq!(
-            (repo.kind, repo.address.as_str(), repo.name.as_str()),
-            (Kind::Repository, "https://github.com/lakeside/crm", "Crm")
-        );
-        assert_eq!(read("lakeside/price-list").unwrap().name, "Price list");
         let mcp = read("https://mcp.linear.app/mcp").unwrap();
         assert_eq!((mcp.kind, mcp.name.as_str()), (Kind::Mcp, "Linear"));
         assert_eq!(

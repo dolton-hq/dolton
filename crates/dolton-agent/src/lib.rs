@@ -28,45 +28,32 @@ pub mod access;
 pub mod app_rules;
 pub mod applications;
 pub mod asks;
-pub mod claims;
 pub mod connector;
 /// What an agent reaches, set on one page, and the mark on a tool that deletes.
 pub mod consent;
 pub mod copies;
 pub mod create;
-/// The door of a hosted app: a pass of the team lets its people and agents in.
-pub mod door;
 /// The drive of a team: one tree of files, each change with a version and a history.
 pub mod drive;
-/// A feed that an agent sets up: a source, a filter, and who is woken.
 pub mod extract;
-pub mod feed;
 /// Which requests the service's own port answers: this computer only.
 pub mod guard;
 pub mod hosted;
 pub mod http;
 pub mod inapp;
 pub mod inbox;
-/// Woken on a change: an agent has a job and is told when an object changes or a date comes.
 pub mod journal;
 pub mod kept;
 pub mod kit;
 pub mod late;
-pub mod lessons;
 pub mod mcp;
 pub mod mcp_http;
 pub mod memory;
 pub mod merge;
-/// The move of a workspace from a computer to a workspace that Dolton hosts.
 pub mod notice;
-/// Onboarding in one command: the scan of a firm's folder, and the steps for an agent.
-/// The objects of a workspace: kinds as schema files in the drive, links, and limits on a field.
-pub mod onboard;
 pub mod open;
 /// A tool of the person's own that has an MCP server: the agents act in it through Dolton.
 pub mod own_tool;
-/// A read of the page of a tool: when it was made and from where; no copy is kept.
-pub mod page_read;
 pub mod pass;
 pub mod recall;
 /// The one record of a team: calls, messages, file changes and steps of work, by time.
@@ -80,5 +67,4 @@ pub mod signin;
 pub mod talk;
 pub mod trash;
 pub mod update;
-/// Applications as views: the move of an application's records into objects, and its page.
 pub mod workspace;

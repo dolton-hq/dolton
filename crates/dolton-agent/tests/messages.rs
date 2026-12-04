@@ -57,8 +57,7 @@ fn an_agent_sends_a_message_with_one_tool_and_no_one_changes_it() {
     let lead = AgentSession::open(&base, "claude-code");
     let research = AgentSession::open(&base, "gtm");
     let writer = AgentSession::open(&base, "chief-of-staff");
-    // the tools of the workspace: one sends a message to an agent (reply answers a person's
-    // words from the Dolton app of before, and leaves with its chat box)
+    // the tools of the workspace: one sends a message to an agent
     let listed: Vec<String> = common::Mcp::open(&base, "website", "grok-bot")
         .tools()
         .iter()
@@ -68,7 +67,6 @@ fn an_agent_sends_a_message_with_one_tool_and_no_one_changes_it() {
         listed,
         [
             "agents",
-            "reply",
             "setup",
             "app",
             "message",
@@ -82,10 +80,7 @@ fn an_agent_sends_a_message_with_one_tool_and_no_one_changes_it() {
         "ask",
         json!({"to": "gtm", "text": "Which firms have a person?"}),
     );
-    assert!(
-        old.contains("The tool ask left on 1 Dec 2026") && old.contains("the tool message"),
-        "{old}"
-    );
+    assert!(old.contains("ask is no tool of this workspace"), "{old}");
     // a file is no message: the inbox is for reading only
     let file = no(
         &lead,

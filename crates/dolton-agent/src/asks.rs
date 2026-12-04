@@ -159,39 +159,6 @@ impl Asks {
         })
     }
 
-    /// A reply on a conversation; `waits`: it is a question back. A reply on a closed
-    /// conversation opens it again. `more`: more fields of its step (`text`).
-    pub fn reply(
-        &self,
-        words: &str,
-        author: &str,
-        body: &str,
-        waits: bool,
-        more: &Value,
-    ) -> Result<Value, String> {
-        let body = body.trim();
-        if body.is_empty() {
-            return Err("write the reply first".into());
-        }
-        let id = id_of(words).ok_or_else(|| format!("no conversation {words:?}"))?;
-        self.with(|l| {
-            let t = find(l, &id)
-                .cloned()
-                .ok_or_else(|| format!("no conversation {words:?}"))?;
-            if t["status"] != "open" {
-                self.step(l, json!({"op": "status", "thread": id, "status": "open", "by": author, "at": now_rfc3339()}))?;
-            }
-            let n = t["replies"].as_array().map_or(0, Vec::len) + 2;
-            let mut step = json!({"op": "reply", "thread": id, "id": format!("{id}.{n}"), "author": author, "body": body, "at": now_rfc3339()});
-            if waits {
-                step["waits"] = json!(true);
-            }
-            merge(&mut step, more);
-            self.step(l, step)?;
-            Ok(find(l, &id).cloned().unwrap_or(Value::Null))
-        })
-    }
-
     /// The conversation is the agent's from now on: a session of it took it.
     pub fn address(&self, words: &str, to: &str) -> Result<(), String> {
         let id = id_of(words).ok_or_else(|| format!("no conversation {words:?}"))?;
@@ -289,76 +256,6 @@ fn find<'a>(l: &'a [Value], id: &str) -> Option<&'a Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_conversation_is_kept_in_the_file_of_the_team() {
-        let dir = tempfile::tempdir().unwrap();
-        let asks = Asks::new(dir.path());
-        let none = Value::Null;
-        assert!(asks.open("pat", "  ", "", &none).is_err());
-        let t = asks
-            .open("pat", "Check the price list.", "", &none)
-            .unwrap();
-        assert_eq!(
-            (t["id"].as_str(), t["status"].as_str(), t["to"].as_str()),
-            (Some("ws#1"), Some("open"), Some("any-agent"))
-        );
-        // it names no agent: it waits for any agent
-        assert_eq!(
-            crate::inbox::waits_for(&t, "pat", true).as_deref(),
-            Some("")
-        );
-        asks.address("ws#1", "sales").unwrap();
-        let r = asks
-            .reply(
-                "ws#1",
-                "sales",
-                "Checked: two prices are old.",
-                false,
-                &none,
-            )
-            .unwrap();
-        assert_eq!(
-            (r["to"].as_str(), r["replies"][0]["id"].as_str()),
-            (Some("sales"), Some("ws#1.2"))
-        );
-        assert_eq!(
-            crate::inbox::waits_for(&r, "pat", true),
-            None,
-            "the agent wrote last: it waits for the person"
-        );
-        // it is done; a reply opens it again
-        assert_eq!(
-            asks.set_status("1", true, "pat").unwrap()["status"],
-            "resolved"
-        );
-        let again = asks
-            .reply("ws#1.2", "pat", "And the new ones?", false, &none)
-            .unwrap();
-        assert_eq!(
-            (
-                again["status"].as_str(),
-                again["replies"].as_array().unwrap().len()
-            ),
-            (Some("open"), 2)
-        );
-        assert_eq!(
-            crate::inbox::waits_for(&again, "pat", true).as_deref(),
-            Some("sales")
-        );
-        assert!(asks.reply("ws#9", "pat", "x", false, &none).is_err());
-        // a second service reads the same conversations from the file
-        let back = Asks::new(dir.path()).threads();
-        assert_eq!(back, asks.threads());
-        let about = json!({"text": "The footer.", "project": "Website", "repo": "lakeside/site"});
-        let second = asks
-            .open("sales", "The footer.", "builder", &about)
-            .unwrap();
-        assert_eq!(
-            (second["id"].as_str(), second["project"].as_str()),
-            (Some("ws#2"), Some("Website"))
-        );
-    }
 
     #[test]
     fn a_step_from_before_that_this_program_does_not_know_changes_nothing() {

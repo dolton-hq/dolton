@@ -70,7 +70,7 @@ pub fn state(h: &Http, agent: &str) -> Result<Value> {
                 "id": t.id, "title": t.title, "kind": kind.as_str(),
                 "level": t.level(agent, true),
                 // a plain website has one tool, which reads its page
-                "levels": if kind == Kind::Web && t.repo.is_empty() { json!(["off", "read"]) } else { json!(["off", "read", "write"]) },
+                "levels": if kind == Kind::Web && t.mcp.is_empty() { json!(["off", "read"]) } else { json!(["off", "read", "write"]) },
             }))
         })
         .collect();

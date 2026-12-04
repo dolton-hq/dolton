@@ -711,7 +711,7 @@ const USAGE: &str = "dolton: the workspace of your firm at the command line.
   dolton create <name>                     a new application in the workspace, from the starter; then tell your agent what you want
   dolton install [<source>]                install an application: a name (dolton install shows them), a GitHub address, or a folder
   dolton export <name> <folder>            an application of the workspace as a folder that another person installs
-  dolton run --help                        the other commands that run a workspace: run, team, check, onboard, copies, restore, pass
+  dolton run --help                        the other commands that run a workspace: run, team, check, copies, restore, pass
 
   dolton whoami                            who you are here, and what you reach
   dolton files ls|read|write|find|history … the drive of the team; a kind of thing is a folder with a SKILL.md

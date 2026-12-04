@@ -1,5 +1,28 @@
 # Changes
 
+## 0.4.0
+
+- **A smaller service.** These parts are out, because no tool of the six needs them:
+  the tool `claim` (an old name: a fact is a file with its source), the feed of a
+  connected product, the lessons of the calls, `dolton-agent onboard`, the door of an
+  application that a team hosts (`door-kit/`), the read of a web page through the
+  desktop app (`read_page`), and the projects, repositories and spaces of a workspace.
+  A `workspace.json` that names them still loads; the next save leaves them out.
+- A link of a repository on GitHub is no application any more. `dolton install
+  <address of GitHub>` installs an application from a repository, as before.
+- **Six tools.** The old tools `memory`, `ask` and `reply` are gone. The notes of an
+  agent are files (`/drive/me`, `/drive/notes`), an agent sends a message with `message`,
+  and a person speaks to an agent in the agent's own program. The guide is version 12.
+- **A page reads the records of another application.** `GET api/records/<collection>?app=<title>`
+  and `GET api/history/<collection>/<key>?app=<title>`: one application can be a view of
+  the data of many. A guest of a link reads the application of the link only.
+- **The page of a workspace shows the work as it happens.** Activity, Files and Agents
+  read themselves again each 2 seconds.
+- Out, because the page of a workspace has no control for them: the comment of a guest
+  of a link, the link for a second device of a person, and the later version of a copied
+  application.
+- `scripts/bench.py` measures one workspace on your computer.
+
 ## 0.3.0
 
 - **A kit for applications.** Each page of an application of a workspace can use one kit:
