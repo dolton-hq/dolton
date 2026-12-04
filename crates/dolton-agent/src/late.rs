@@ -83,15 +83,15 @@ pub fn late_at(h: &Http, now: i64) -> Vec<Value> {
     let st = h.inbox.state();
     st.items
         .iter()
-        .filter(|i| !i.agent.is_empty() && i.lease.is_none())
+        .filter(|i| !i.agent.is_empty())
         .filter_map(|i| {
-            let since = dolton_core::collab::ms_of_rfc3339(&i.since)? as i64;
+            let since = dolton_core::collab::ms_of_rfc3339(&i.at)? as i64;
             let minutes = (now - since) / 60_000;
             (minutes >= LATE_MINUTES).then(|| {
                 json!({
                     "agent": i.agent, "thread": i.thread, "minutes": minutes,
-                    "since": since, "key": format!("{}#{}", i.thread, i.rev),
-                    "words": cut(&i.new.last().map_or_else(|| i.root.body.clone(), |m| m.body.clone()).replace('\n', " "), 160),
+                    "since": since, "key": format!("{0}#{0}", i.thread),
+                    "words": cut(&i.body.replace('\n', " "), 160),
                 })
             })
         })

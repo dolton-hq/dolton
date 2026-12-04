@@ -58,9 +58,6 @@ fn check_person(id: &str) -> Result<()> {
 
 fn check_agent(name: &str) -> Result<()> {
     dolton_core::pass::check_id("agent name", name).map_err(anyhow::Error::msg)?;
-    if name == "any-agent" {
-        bail!("the agent name \"any-agent\" is kept for a message to any connected agent");
-    }
     Ok(())
 }
 

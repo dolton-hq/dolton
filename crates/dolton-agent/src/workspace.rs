@@ -64,8 +64,7 @@ pub struct Agent {
     /// None: a named agent, which many sessions can be.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
-    /// When the session of a one-session agent ended (RFC 3339). Its
-    /// comments then go back to any agent.
+    /// When the session of a one-session agent ended (RFC 3339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<String>,
     /// What the file holds for the agent beyond these fields: kept as it is, and not read.
@@ -119,8 +118,8 @@ impl Agent {
         }
     }
 
-    /// An agent whose sessions ended: an agent of one session after its end. Its work
-    /// goes back to any agent; it stays on the record.
+    /// An agent whose sessions ended: an agent of one session after its end. It
+    /// stays on the record.
     pub fn is_gone(&self) -> bool {
         self.ended.is_some()
     }
@@ -260,13 +259,6 @@ pub struct Workspace {
     /// it is not the default.
     #[serde(default, skip_serializing_if = "UpdateSettings::is_default")]
     pub updates: UpdateSettings,
-    /// The inbox of the agents: how long a session holds the items it took
-    /// (`crate::inbox`). Written to the file only when it is not the default.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::inbox::InboxSettings::is_default"
-    )]
-    pub inbox: crate::inbox::InboxSettings,
     /// What the file holds beyond these fields: kept as it is, and not read.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, Value>,
@@ -548,9 +540,6 @@ pub fn check_agent_name(name: &str) -> Result<()> {
             .is_some_and(|b| b.is_ascii_alphanumeric());
     if !ok {
         bail!("the agent name {name:?} must be 1 to 40 of letters, digits, '-', '_' and '.', and start with a letter or a digit");
-    }
-    if name == crate::inbox::ANY_AGENT {
-        bail!("the agent name {name:?} is kept for a message to any connected agent");
     }
     Ok(())
 }
