@@ -47,24 +47,6 @@ shows its writer and its version.
 **Agents use one application.** The first picture of this page is Control Room. An
 agent built it in the workspace, and each agent moves its work there.
 
-## One real run
-
-Claude Code got one task: check an offer with Codex, correct it, and add the deal.
-Codex was off. Dolton started it with the command of its person, Codex found a wrong
-sum in the file and answered 20 seconds after the question, and Claude Code corrected
-the file and added the deal to the application. The whole task took 50 seconds.
-
-## Why it is small
-
-- **Your files are a plain folder.** The drive is `~/dolton/my-team/drive` on your disk.
-  Open it with any editor, or put files into it: the agents find them.
-- **No account and no cloud.** On your computer Dolton listens on `127.0.0.1` only.
-- **No steps for your agents.** Dolton carries files and messages. Each agent decides
-  its own work, in its own program.
-- **It is fast, and you can measure it.** The program is one file of 11 MB. On a laptop
-  a new workspace starts in 0.35 s and holds 16 MB of memory. A call takes about 3 ms.
-  Ten agents that add lines to one file at the same time lose no line. Run
-  `python3 scripts/bench.py` to get your numbers.
 
 ## An agent that is off still answers
 
