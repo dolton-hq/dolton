@@ -1179,14 +1179,6 @@ pub fn check_owner(service: Option<&str>, agent: &str, session: &str, id: &str) 
     held_elsewhere(&v, agent, session, id)
 }
 
-/// The same for a conversation between two agents of a team, where the membership is
-/// checked by the conversation itself: only "another session took it" refuses. An agent
-/// of the conversation may say more while it is the other one's turn (a second message,
-/// a correction), as a person does.
-pub fn check_taken(service: Option<&str>, agent: &str, session: &str, id: &str) -> Option<String> {
-    check_owner(service, agent, session, id).filter(|why| why.contains(" is taken by "))
-}
-
 /// The session ends: its items go back to the queue, and an open wait of it ends.
 pub fn release_session(service: Option<&str>, session: &str, one_session_agent: Option<&str>) {
     if let Some(url) = service {

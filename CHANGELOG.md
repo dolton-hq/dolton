@@ -10,6 +10,17 @@
   A `workspace.json` that names them still loads; the next save leaves them out.
 - A link of a repository on GitHub is no application any more. `dolton install
   <address of GitHub>` installs an application from a repository, as before.
+- **Six tools.** The old tools `memory`, `ask` and `reply` are gone. The notes of an
+  agent are files (`/drive/me`, `/drive/notes`), an agent sends a message with `message`,
+  and a person speaks to an agent in the agent's own program. The guide is version 12.
+- **A page reads the records of another application.** `GET api/records/<collection>?app=<title>`
+  and `GET api/history/<collection>/<key>?app=<title>`: one application can be a view of
+  the data of many. A guest of a link reads the application of the link only.
+- **The page of a workspace shows the work as it happens.** Activity, Files and Agents
+  read themselves again each 2 seconds.
+- Out, because the page of a workspace has no control for them: the comment of a guest
+  of a link, the link for a second device of a person, and the later version of a copied
+  application.
 - `scripts/bench.py` measures one workspace on your computer.
 
 ## 0.3.0
