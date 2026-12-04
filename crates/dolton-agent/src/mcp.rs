@@ -266,21 +266,6 @@ pub fn invite_words(program: &str) -> String {
 /// The first words of a run that a wake started at a team (`X-Dolton-Wake`).
 pub const WOKEN_AT_A_TEAM: &str = "You were woken because a thing waits for you in your workspace: a message of another agent, or a change of a file that names you. It is in your prompt; if it is not, call wait_for_work. Answer a message with the tool message (answers: its id), and write what you finished or found where the workspace reads it (a file), with its source. Stop when nothing else waits.";
 
-/// The names of tools that are not listed any more and still answer a call, so that a
-/// session that learned them before does not break. `memory` is `files` (/drive/notes,
-/// /drive/me, recall), and `claim` is a fact in a file, with its source (30 Nov 2026).
-/// `ask` left on 1 Dec 2026: an agent talks to another agent with a file in its inbox, and
-/// `ask` to an agent answers with those words; `ask` to the person still answers, for the
-/// Dolton app of before. Take them out when no session calls them.
-///
-/// `reply` stays listed while the Dolton app of before has its chat box: a person's words
-/// from there reach an agent as a conversation, and the agent needs a way to answer. It
-/// leaves with that chat box.
-pub const OLD_NAMES: [&str; 1] = ["ask"];
-
-/// What a call of a tool that left answers.
-const FEED_LEFT: &str = "The tool feed left on 1 Dec 2026: Dolton has no feeds. Dolton tells you by itself, in wait_for_work, of a message that another agent sent you and of each change of a file that names you (as \"owner\": \"<your name>\" in a .json file, a cell with your name in a .csv file, or @<your name> in a text). For a thing that is new in an application, call its tool yourself (app).";
-
 /// The first words of the start of a session: what Dolton is, and how its tools are used.
 pub fn hub_instructions(team: &str, agent: &str, agents: &str) -> String {
     // short: an agent reads these words again in each turn
@@ -681,13 +666,9 @@ impl Session {
     /// each turn, so their words are short.
     pub fn tools(&self) -> Vec<Value> {
         self.all_tools()
-            .into_iter()
-            .filter(|t| !OLD_NAMES.contains(&t["name"].as_str().unwrap_or("")))
-            .collect()
     }
 
-    /// Each tool that a call reaches: the listed ones, and the old names (`OLD_NAMES`),
-    /// which a session that learned them before still calls.
+    /// Each tool that a call reaches.
     fn all_tools(&self) -> Vec<Value> {
         let mut out = vec![
             tool(
@@ -706,26 +687,6 @@ impl Session {
                     "agent": {"type": "string", "description": "With record team: only the lines of this agent."}
                 }),
                 &[],
-            ),
-            tool(
-                "ask",
-                "Send a message to another agent of this team, of any program. It has no memory of your work: give the point first, then the context that it cannot see. Its answer comes to your wait_for_work. With thread and no to: more words on a conversation that you are in.",
-                json!({
-                    "to": {"type": "string", "description": "The name of the agent, as agents gives it. Or person: a question that only your person can answer; it shows in their Needs you."},
-                    "project": {"type": "string", "description": "The project of the team that the message is about, when it is about one."},
-                    "text": {"type": "string", "description": "What you ask or tell it."},
-                    "thread": {"type": "string", "description": "A conversation that you are in: your words go on it."},
-                    "tell": {"type": "boolean", "description": "True when you tell a thing and need no answer (what you did, what you decided, a fact that the other one needs). To person: it is kept and shown, and it does not go into their Needs you. To an agent: it reads it one time, and it is not asked for a reply."}}),
-                &["text"],
-            ),
-            tool(
-                "reply",
-                "Answer a conversation that wait_for_work gave you: the words that your person wrote to you in the Dolton app. A message of another agent is no conversation: answer it with the tool message (answers: its id). With waits true your answer is a question back.",
-                json!({
-                    "thread": {"type": "string", "description": "The conversation, as wait_for_work gave it."},
-                    "text": {"type": "string", "description": "Your answer."},
-                    "waits": {"type": "boolean", "description": "True when your answer is a question back."}}),
-                &["thread", "text"],
             ),
         ];
         out.push(tool(
@@ -826,7 +787,7 @@ impl Session {
         // the tools of the talk say in their own words what is wrong with a value. A
         // name that the tool does not have is refused here: before, such a call ran
         // with the input left out, and the agent took it as done (a card that was not set)
-        if matches!(name, "agents" | "ask" | "reply" | "setup") {
+        if matches!(name, "agents" | "setup") {
             let names = Value::Object(
                 args.as_object()
                     .into_iter()
@@ -847,13 +808,6 @@ impl Session {
             "app" => self.connector(if args["tool"].as_str().is_some_and(|t| !t.trim().is_empty()) { "app_call" } else { "app_tools" }, args),
             // the notes by meaning, as a part of `files`
             "files" if args["command"] == "recall" => self.recall(args),
-            // a message to an agent has its own tool; a word to the person of before stays
-            "ask" if !args["to"].as_str().unwrap_or("").trim().eq_ignore_ascii_case("person") && args["thread"].as_str().unwrap_or("").trim().is_empty() => error(
-                "The tool ask left on 1 Dec 2026. Send a message to an agent with the tool message: to (its name) and text (your words). Dolton tells the agent and names you as the writer; its answer comes to your wait_for_work.".to_string(),
-            ),
-            "ask" => self.talk_ask(args),
-            "feed" => error(FEED_LEFT.to_string()),
-            "reply" => self.talk_reply(args),
             "setup" => self.talk_setup(args),
             // a message to another agent, or the conversation with one
             "message" => {
@@ -888,7 +842,7 @@ impl Session {
                 r.map(text).unwrap_or_else(error)
             }
             _ => error(format!(
-                "{name} is no tool of this workspace. Its tools are agents, files, app, message, setup, wait_for_work and reply: the file system of the workspace, the gateway to its applications, the messages between the agents, and what is new for you."
+                "{name} is no tool of this workspace. Its tools are agents, files, app, message, setup and wait_for_work: the file system of the workspace, the gateway to its applications, the messages between the agents, and what is new for you."
             )),
         }
     }
@@ -1030,52 +984,6 @@ impl Session {
                 "agent": self.agent, "connect": s("connect"), "title": s("title"),
                 
             })),
-        )
-    }
-
-    fn talk_ask(&self, args: &Value) -> Value {
-        let s = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
-        let words = if s("text").is_empty() {
-            s("body")
-        } else {
-            s("text")
-        };
-        self.talk(
-            "POST",
-            "/api/talk/say",
-            Some(json!({"agent": self.agent, "to": s("to"), "thread": s("thread"), "text": words, "project": s("project"), "tell": args["tell"] == true})),
-        )
-    }
-
-    /// `reply`: the answer to a message.
-    fn talk_reply(&self, args: &Value) -> Value {
-        let s = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
-        let thread = if s("thread").is_empty() {
-            s("comment")
-        } else {
-            s("thread")
-        };
-        if thread.is_empty() {
-            return error(
-                "give thread: the conversation that you answer, as wait_for_work gave it",
-            );
-        }
-        let words = if s("text").is_empty() {
-            s("body")
-        } else {
-            s("text")
-        };
-        // one message, one owner: a conversation that another session took is theirs. An
-        // agent of the conversation may say more in the other one's turn
-        if let (Some(url), Some(id)) = (self.service(), crate::asks::id_of(&thread)) {
-            if let Some(why) = crate::inbox::check_taken(Some(&url), &self.agent, &self.id, &id) {
-                return error(why);
-            }
-        }
-        self.talk(
-            "POST",
-            "/api/talk/say",
-            Some(json!({"agent": self.agent, "thread": thread, "text": words, "waits": args["waits"] == true})),
         )
     }
 

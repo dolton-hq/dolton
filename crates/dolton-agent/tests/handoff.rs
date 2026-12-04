@@ -59,11 +59,7 @@ fn a_piece_of_work_passes_between_agents_as_a_file_and_dolton_keeps_no_plan() {
         );
     }
     let said = no(&lead, "feed", json!({"command": "make", "path": TASKS}));
-    assert!(
-        said.contains("The tool feed left on 1 Dec 2026")
-            && said.contains("each change of a file that names you"),
-        "{said}"
-    );
+    assert!(said.contains("feed is no tool of this workspace"), "{said}");
     // a kind is a folder and the page that says its shape: no person says yes to it
     ok(
         &lead,

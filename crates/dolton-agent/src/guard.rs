@@ -302,8 +302,6 @@ mod tests {
             (M::POST, "/api/workspace/name"),
             (M::POST, "/api/workspace"),
             (M::DELETE, "/api/agents/codex"),
-            (M::POST, "/api/agents/codex/messages"),
-            (M::POST, "/api/messages"),
             (M::POST, "/api/applications/t1/allow"),
             (M::GET, "/api/talk/conversations"),
             (M::DELETE, "/api/sessions/a/b"),

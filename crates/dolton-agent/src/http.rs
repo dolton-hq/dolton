@@ -1440,74 +1440,6 @@ async fn get_inbox(State(h): State<Http>) -> Response {
     Json(h.inbox.state().summary()).into_response()
 }
 
-/// The longest message of a person, in characters.
-const TEXT_MOST: usize = 20_000;
-
-/// A person's message to an agent: its words.
-#[derive(Debug, Deserialize)]
-struct NewMessage {
-    #[serde(default)]
-    text: String,
-}
-
-/// `POST /api/agents/<name>/messages`: a person's message to an agent. It continues the
-/// agent's open conversation with a person, or opens a new one, so that the agent's
-/// inbox gives it to its session.
-async fn post_agent_message(
-    State(h): State<Http>,
-    pass: Pass,
-    UrlPath(name): UrlPath<String>,
-    Json(m): Json<NewMessage>,
-) -> Response {
-    let by = person_of(&h, pass.as_ref().map(|w| &w.0));
-    let run = blocking(move || {
-        let ws = h.load()?;
-        match ws.agents.iter().find(|a| a.name == name) {
-            Some(a) if a.is_gone() => bail!(
-                "{} has left {}: its thread is closed.",
-                a.name_for_people(),
-                ws.name
-            ),
-            Some(_) => {}
-            None => bail!("There is no agent named “{name}” in {}.", ws.name),
-        }
-        let text = m.text.trim();
-        if text.is_empty() {
-            bail!("Write the message first.");
-        }
-        if text.chars().count() > TEXT_MOST {
-            bail!("The message is too long: keep it under {TEXT_MOST} characters.");
-        }
-        let more = json!({"text": text});
-        // the agent's open conversation with a person: the newest one that a person
-        // opened and that is not closed
-        let open = h
-            .inbox
-            .asks
-            .threads()
-            .iter()
-            .rev()
-            .find(|t| {
-                t["to"] == name.as_str()
-                    && ws.agent(t["author"].as_str().unwrap_or("")).is_err()
-                    && t["status"] == "open"
-            })
-            .and_then(|t| t["id"].as_str().map(str::to_string));
-        let t = match open {
-            Some(id) => h.inbox.asks.reply(&id, &by.id, text, false, &more),
-            None => h.inbox.asks.open(&by.id, text, &name, &more),
-        }
-        .map_err(|e| anyhow!(e))?;
-        // the agent's inbox reads it now, not at its next round
-        h.inbox.refresh();
-        Ok(json!({"thread": t["id"], "agent": name}))
-    });
-    match run.await {
-        Ok(v) => (StatusCode::CREATED, Json(v)).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
 /// `GET /api/agents/<name>/access`: each application that the agents use through Dolton,
 /// with the level of this agent (`crate::consent`).
 async fn get_agent_access(State(h): State<Http>, UrlPath(name): UrlPath<String>) -> Response {
@@ -1741,24 +1673,6 @@ impl Http {
             tracing::info!(released = n, "items are back in the queue");
         }
         self.inbox.wake_waiters();
-    }
-}
-
-async fn post_message(State(h): State<Http>, pass: Pass, Json(req): Json<Message>) -> Response {
-    let by = person_of(&h, pass.as_ref().map(|w| &w.0));
-    match blocking(move || {
-        if req.body.trim().is_empty() {
-            bail!("write the message first");
-        }
-        h.inbox
-            .asks
-            .reply(&req.thread, &by.id, &req.body, false, &Value::Null)
-            .map_err(|e| anyhow!(e))
-    })
-    .await
-    {
-        Ok(c) => (StatusCode::CREATED, Json(c)).into_response(),
-        Err(e) => bad(e),
     }
 }
 
@@ -2885,13 +2799,11 @@ pub fn router(h: Http) -> Router {
         .route("/api/agents", post(post_agent))
         .route("/api/agents/{name}", delete(delete_agent))
         // the keys of the bots in a cloud that the person let into a team on this computer
-        .route("/api/agents/{name}/messages", post(post_agent_message))
         // what one agent reaches: the page on which a person picks it
         .route(
             "/api/agents/{name}/access",
             get(get_agent_access).post(post_agent_access),
         )
-        .route("/api/messages", post(post_message))
         .route("/api/sessions", post(post_session))
         .route("/api/sessions/{session}", delete(delete_session))
         // the mailbox of each agent

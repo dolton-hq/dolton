@@ -147,7 +147,6 @@ fn open_makes_a_team_starts_its_service_and_finds_it_again() {
         names,
         [
             "agents",
-            "reply",
             "setup",
             "app",
             "message",

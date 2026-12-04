@@ -113,7 +113,7 @@ async fn each_teammate_acts_under_their_own_name_and_an_agent_reads_texts_for_it
         mcp(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         let tools = mcp(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
         let names: Vec<&str> = tools["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(names, ["agents", "reply", "setup", "app", "message", "wait_for_work", "files"]);
+        assert_eq!(names, ["agents", "setup", "app", "message", "wait_for_work", "files"]);
 
         // one agent writes to another agent of the team, and the answer comes back
         let (_, _, ops_session) = call(a.post(&format!("{open}/mcp")).set(pass::HEADER, &ops), Some(init));

@@ -92,19 +92,6 @@ impl Agent {
     }
 }
 
-fn post(base: &str, path: &str, body: Value) -> (u16, Value) {
-    let (status, r) = match ureq::post(&format!("{base}{path}")).send_json(body) {
-        Ok(r) => (r.status(), r),
-        Err(ureq::Error::Status(code, r)) => (code, r),
-        Err(e) => panic!("{e}"),
-    };
-    (status, r.into_json().unwrap_or(Value::Null))
-}
-
-fn tester_ask(base: &str, to: &str, text: &str, project: &str) -> (String, bool) {
-    Agent::start(base, "tester").call("ask", json!({"to": to, "text": text, "project": project}))
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn two_agents_of_a_team_read_each_others_cards_and_talk() {
     let tmp = tempfile::tempdir().unwrap();
@@ -128,7 +115,7 @@ async fn two_agents_of_a_team_read_each_others_cards_and_talk() {
     tokio::task::spawn_blocking(move || {
         // the first agent: five tools, and a start that says who it is and that its card is empty
         let builder = Agent::start(&base, "builder");
-        assert_eq!(builder.tools(), ["agents", "reply", "setup", "app", "message", "wait_for_work", "files"]);
+        assert_eq!(builder.tools(), ["agents", "setup", "app", "message", "wait_for_work", "files"]);
         assert!(builder.start.contains("You are the agent builder."), "{}", builder.start);
         assert!(builder.start.contains("Your card is empty. Set it now"), "{}", builder.start);
         assert!(builder.start.contains("No other agent has connected to the team yet."), "{}", builder.start);
@@ -158,7 +145,7 @@ async fn two_agents_of_a_team_read_each_others_cards_and_talk() {
         assert!(!start.contains("site_reply") && !start.contains("new_tab"), "{start}");
         let (list, _) = woken(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}), session.as_deref());
         let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["agents", "reply", "setup", "app", "message", "wait_for_work", "files"]);
+        assert_eq!(names, ["agents", "setup", "app", "message", "wait_for_work", "files"]);
 
         // it sets its card; a card that is too long is refused
         let (words, refused) = builder.call("agents", json!({"card": "I build the website of Lakeside. I know its code and its price list."}));
@@ -196,7 +183,7 @@ async fn two_agents_of_a_team_read_each_others_cards_and_talk() {
         // a message to an agent has its own tool: the tool of before says so, and a message
         // goes to an agent that is there
         let (words, refused) = chief.call("ask", json!({"to": "builder", "text": "hello"}));
-        assert!(refused && words.contains("The tool ask left on 1 Dec 2026") && words.contains("the tool message"), "{words}");
+        assert!(refused && words.contains("ask is no tool of this workspace"), "{words}");
         let (words, refused) = chief.call("message", json!({"to": "nobody", "text": "hello"}));
         assert!(refused && words.contains("The workspace has no agent nobody"), "{words}");
 
@@ -215,17 +202,8 @@ async fn two_agents_of_a_team_read_each_others_cards_and_talk() {
         let of = |v: &Value, id: &str| v["conversations"].as_array().unwrap().iter().find(|c| c["id"] == id).cloned().unwrap();
         assert_eq!(talk()["conversations"].as_array().map(Vec::len), Some(0), "{}", talk());
 
-        // a question to the person waits in Needs you; the person's answer comes back to the agent
-        let (words, refused) = tester_ask(&base, "person", "May I put the new price on the page today?", "");
-        assert!(!refused && words.starts_with("Asked the person (conversation "), "{words}");
-        let id: String = words["Asked the person (conversation ".len()..].chars().take_while(|c| *c != ')').collect();
-        let c = of(&talk(), &id);
-        assert_eq!((c["state"].as_str(), c["to_kind"].as_str(), c["to"].as_str()), (Some("needs_you"), Some("person"), Some("pat")), "{c}");
-        let (status, v) = post(&base, "/api/messages", json!({"thread": id, "body": "Yes, today."}));
-        assert_eq!(status, 201, "{v}");
-        let c = of(&talk(), &id);
-        assert_eq!((c["state"].as_str(), c["turn"].as_str()), (Some("waiting"), Some("tester")), "{c}");
-
+        let _tester = Agent::start(&base, "tester");
+        let _ = of;
 
         // the agents as the person's screen reads them
         let v: Value = ureq::get(&format!("{base}/api/talk/agents")).call().unwrap().into_json().unwrap();

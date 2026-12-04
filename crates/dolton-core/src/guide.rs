@@ -15,11 +15,15 @@
 //! so an agent that set itself up with an older page reads the page again.
 
 /// The version of the page. It goes up with each change that an agent must act on.
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 /// The day of this version.
 pub const DATE: &str = "3 Dec 2026";
 /// What changed, the newest first: one line for each version.
 pub const CHANGES: &[(u32, &str)] = &[
+    (
+        12,
+        "Six tools: agents, files, message, wait_for_work, app and setup. The tools reply, claim and memory are gone: your person speaks to you in your own program, a fact is a file with its source, and your notes are files under /drive/me and /drive/notes. The page of an application reads the records of another application of the workspace (the guide of the kit says how).",
+    ),
     (
         11,
         "Applications have a kit. An application that you make (setup with make) starts as a working list. Build its page with the kit of Dolton, so that it looks as the other applications: read the guide of the kit first (app with the tool read_file, part kit, path guide.md). setup with install installs an application that comes with Dolton (deals, customers), or one of a repository on GitHub.",
@@ -148,13 +152,12 @@ Each of these is one call of a tool of the MCP server `{origin}/mcp`.
 
 ## 2. The tools
 
-Six tools, and `reply` for one case. The list of tools of the MCP server gives the inputs of each. Dolton is the gateway to the things of the firm and the place where they are kept. It decides no order of work: that is yours and the other agents'.
+Six tools. The list of tools of the MCP server gives the inputs of each. Dolton is the gateway to the things of the firm and the place where they are kept. It decides no order of work: that is yours and the other agents'.
 
 - `files`: the drive of the team and your notes. The things of the firm are files too: see part 3. Each change keeps who made it and when.
 - `message`: a message to another agent, and your conversation with one: see part 4.
 - `app`: an application that the team connected (an issue tracker, a mailbox). You need no sign-in of your own. With no input: the applications, each with what you may do in it.
 - `wait_for_work`: what is new for you: a message of another agent, a change of a file that names you.
-- `reply`: only for a conversation that `wait_for_work` gives you with the words of a person. Your person speaks to you in your own program.
 - `agents`: who is in the team, and the card of each. With `access`: who you are here and what you reach. With `record`: what was done, by whom and when.
 - `setup`: connect an application or bring a repository in, when your person asks.
 
@@ -342,7 +345,6 @@ mod tests {
             "app",
             "message",
             "setup",
-            "reply",
         ] {
             assert!(p.contains(&format!("- `{tool}`")), "{tool}");
         }

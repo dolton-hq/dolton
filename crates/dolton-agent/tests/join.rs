@@ -255,14 +255,8 @@ fn first_task(h: &Http, agent: &str, firm: &str) {
     h.inbox.refresh();
 }
 
-/// The thread of the first conversation in the words of `wait_for_work`.
-fn thread_of(work: &str) -> String {
-    let at = work.find("Conversation ").expect(work) + "Conversation ".len();
-    work[at..].split(['.', ' ']).next().unwrap().to_string()
-}
-
 fn done(base: &str, agent: &str, firm_id: &str, took: std::time::Duration) {
-    // the first task is finished: the firm is a file, made by this agent, and the person has the answer
+    // the first task is finished: the firm is a file, made by this agent
     let path = format!("/drive/team/objects/Firm/{firm_id}.json");
     let (read, _) = common::api(base, "/api/drive", json!({"command": "read", "path": path}));
     let (history, _) = common::api(
@@ -274,12 +268,6 @@ fn done(base: &str, agent: &str, firm_id: &str, took: std::time::Duration) {
         read.contains("\"country\": \"DE\"") && history.contains(agent),
         "{read}\n{history}"
     );
-    let record = common::get(base, &format!("/api/record?agent={agent}"));
-    let said =
-        record["entries"].as_array().unwrap().iter().any(|e| {
-            e["act"] == "message" && e["words"].as_str().unwrap().contains("is a file now")
-        });
-    assert!(said, "{agent} did not answer its person: {record}");
     // it wrote its own card
     let cards = common::get(base, "/api/talk/agents").to_string();
     assert!(
@@ -390,7 +378,7 @@ fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_finishes_a_fi
     );
     assert_eq!(
         tools["result"]["tools"].as_array().unwrap().len(),
-        7,
+        6,
         "{tools}"
     );
     // the check of the page: one call that only reads says which agent this is
@@ -415,10 +403,7 @@ fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_finishes_a_fi
         "files",
         json!({"command": "write", "path": "/drive/team/objects/Firm/larkfield.json", "text": "{\n  \"name\": \"Larkfield\",\n  \"country\": \"DE\"\n}\n"}),
     );
-    call(
-        "reply",
-        json!({"thread": thread_of(&work), "text": format!("Larkfield is a file now: {made}")}),
-    );
+    let _ = made;
     done(&base, "chief-of-staff-2", "larkfield", started.elapsed());
     // a token that the door does not know opens nothing
     let no = ureq::post(&server)
@@ -468,7 +453,6 @@ fn each_tool_gives_the_same_answer_by_mcp_and_by_the_command_line() {
         ),
         ("message", json!({"with": "claude-code"})),
         ("wait_for_work", json!({"timeout_s": 1})),
-        ("reply", json!({"thread": "ws#1", "text": "Ten of them."})),
         ("agents", json!({"record": "team", "system": "Drive"})),
     ];
     // a time is not the same in two runs: each digit counts as the same
@@ -523,7 +507,6 @@ fn each_tool_gives_the_same_answer_by_mcp_and_by_the_command_line() {
         listed,
         [
             "agents",
-            "reply",
             "setup",
             "app",
             "message",
