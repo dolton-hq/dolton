@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.4.0
 
 - **A smaller service.** These parts are out, because no tool of the six needs them:
   the tool `claim` (an old name: a fact is a file with its source), the feed of a
