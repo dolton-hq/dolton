@@ -152,16 +152,6 @@ async fn fake_any(State(gate): State<Gate>, req: Request) -> Response {
     {
         return Json(json!({"shared": req.uri().path(), "passes": 0})).into_response();
     }
-    // as the real machine: the entry of a person's other device, and a file of a page,
-    // need no pass of the door
-    if req.headers().get(HEADER).is_none() && req.uri().path().ends_with("/device") {
-        let cookie = req
-            .headers()
-            .get("cookie")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        return Json(json!({"entry": req.uri().path(), "cookie": cookie})).into_response();
-    }
     match who_or_refuse(&gate, req.headers()) {
         Ok(w) if req.uri().path().ends_with("/api/actions/refuse") => {
             let _ = w;
