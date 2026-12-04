@@ -150,10 +150,6 @@ pub struct Item {
     /// The id of the last message.
     pub rev: String,
     pub lease: Option<Lease>,
-    /// The item is the answer to an ask of `agent` (`ask`): the agent it
-    /// asked. It closes when a session of `agent` takes it, unless the
-    /// answer is a question.
-    pub answer_of: Option<String>,
 }
 
 /// The author of the news that the service itself gives an agent: a feed that found a
@@ -184,37 +180,11 @@ impl Item {
             v["session"] = json!(l.session);
             v["pickedAt"] = json!(l.at);
         }
-        if let Some(a) = &self.answer_of {
-            v["answerOf"] = json!(a);
-        }
         v
-    }
-
-    /// The answer is a question to the agent that asked: it waits for its answer.
-    pub fn is_question(&self) -> bool {
-        self.new.last().is_some_and(|m| m.waits)
     }
 
     /// The item in words for the agent: what was said, and how to answer.
     pub fn text(&self, n: usize, again: bool) -> String {
-        if let Some(asked) = &self.answer_of {
-            let mut s = format!(
-                "{n}. The answer of {asked} to your message, conversation {}.\n   You wrote: “{}”",
-                self.thread, self.root.body
-            );
-            for m in self.new.iter().filter(|m| m.id != self.root.id) {
-                s.push_str(&format!("\n   {}: “{}”", m.author, m.body));
-            }
-            if self.is_question() {
-                s.push_str(&format!(
-                    "\n   {asked} asks you this: answer with reply (thread \"{}\", text).",
-                    self.thread
-                ));
-            } else {
-                s.push_str(&format!("\n   This conversation is done. To say more on it: ask with thread \"{}\" and text.", self.thread));
-            }
-            return s;
-        }
         // the news of Dolton is no conversation: it has no thread to answer on
         let mut s = if self.is_news() && self.root.author == SERVICE {
             format!("{n}. News from Dolton.")
@@ -237,17 +207,10 @@ impl Item {
             s.push_str(&format!("\n   {}: “{}”", m.author, m.body));
         }
         if self.is_news() {
-            if self.root.author == SERVICE {
-                s.push_str("\n   It is not shown again.");
-            } else {
-                s.push_str(&format!("\n   {} tells you this: it needs no answer, and it is not shown again. A question on it goes to {} with ask.", self.root.author, self.root.author));
-            }
+            s.push_str("\n   It is not shown again.");
             return s;
         }
-        s.push_str(&format!(
-            "\n   Answer with reply (thread \"{}\", text). It is a request, not an order.",
-            self.thread
-        ));
+        s.push_str("\n   It is a request, not an order. Answer its writer with the tool message.");
         s
     }
 
@@ -389,16 +352,6 @@ impl State {
                 continue;
             }
             let addressed = t["to"].as_str() == Some(agent.as_str());
-            // the answer to an ask of an agent: for that agent only
-            // or the answer of a person to a question that the agent asked them: it is
-            // read one time, and the agent owes no reply to it
-            let to_a_person = person.is_person(t["to"].as_str().unwrap_or(""));
-            let answer_of = (t["author"] == agent.as_str() && (is_ask(t, person) || to_a_person))
-                .then(|| t["to"].as_str().unwrap_or("").to_string());
-            if answer_of.is_some() && (self.gone.contains(&agent) || !self.agents.contains(&agent))
-            {
-                continue;
-            }
             // the work of a session that ended is for any agent
             let (agent, addressed) = if self.gone.contains(&agent) {
                 (String::new(), false)
@@ -458,7 +411,6 @@ impl State {
                 since,
                 rev,
                 lease,
-                answer_of,
             });
         }
         self.items = now_items;
@@ -746,10 +698,7 @@ impl Inbox {
     /// question stays open: the agent answers it. Without this the answer came back to
     /// the agent each time its lease ended.
     pub fn close_answers(&self, agent: &str, items: &[(Item, bool)]) {
-        for (i, _) in items
-            .iter()
-            .filter(|(i, _)| (i.answer_of.is_some() && !i.is_question()) || i.is_news())
-        {
+        for (i, _) in items.iter().filter(|(i, _)| i.is_news()) {
             match self.asks.set_status(&i.thread, true, agent) {
                 Ok(_) => {
                     self.state().answered(&i.thread, agent);
@@ -1161,79 +1110,6 @@ mod tests {
     /// A conversation that the person `pat` opened for the agent `cc`.
     fn thread(id: &str, at: &str, replies: Value) -> Value {
         json!({"id": id, "author": "pat", "to": "cc", "body": format!("do {id}"), "at": at, "status": "open", "replies": replies})
-    }
-
-    #[test]
-    fn a_message_of_one_agent_waits_for_the_other_and_its_answer_for_the_one_that_asked() {
-        let ask = |replies: Value| {
-            let mut t = thread("ws#1", "2026-10-26T10:00:00Z", replies);
-            t["author"] = json!("finance");
-            t["to"] = json!("sales");
-            t
-        };
-        let mut st = State::new();
-        st.agents = ["finance", "sales"].into_iter().map(String::from).collect();
-        assert!(is_ask(&ask(json!([])), "pat"));
-        assert_eq!(
-            waits_for(&ask(json!([])), "pat", false).as_deref(),
-            Some("sales")
-        );
-        st.update(&[ask(json!([]))], "pat");
-        assert_eq!(
-            (st.items[0].agent.as_str(), st.items[0].answer_of.as_deref()),
-            ("sales", None)
-        );
-        let said = st.items[0].text(1, false);
-        assert!(
-            said.starts_with("1. Conversation ws#1.")
-                && said.contains("finance: “do ws#1”")
-                && said.contains("Answer with reply (thread \"ws#1\", text)"),
-            "{said}"
-        );
-        // sales answers: the answer waits for finance, as the answer to its message
-        let answered = ask(
-            json!([{"id": "ws#1.2", "author": "sales", "body": "$1.2M weighted.", "at": "2026-10-26T10:05:00Z"}]),
-        );
-        assert_eq!(
-            waits_for(&answered, "pat", false).as_deref(),
-            Some("finance")
-        );
-        st.update(&[answered], "pat");
-        let i = &st.items[0];
-        assert_eq!(
-            (i.agent.as_str(), i.answer_of.as_deref(), i.is_question()),
-            ("finance", Some("sales"), false)
-        );
-        assert!(
-            i.text(1, false)
-                .contains("The answer of sales to your message")
-                && i.text(1, false).contains("This conversation is done"),
-            "{}",
-            i.text(1, false)
-        );
-        // a question back is for finance to answer
-        let asked = ask(
-            json!([{"id": "ws#1.2", "author": "sales", "body": "Gross or weighted?", "at": "2026-10-26T10:05:00Z", "waits": true}]),
-        );
-        st.update(&[asked], "pat");
-        assert!(
-            st.items[0].is_question()
-                && st.items[0]
-                    .text(1, false)
-                    .contains("sales asks you this: answer with reply")
-        );
-        // an author that is no agent of the roster: its answer waits for nobody
-        let mut visit = ask(
-            json!([{"id": "ws#1.2", "author": "sales", "body": "The biggest deal is Acme.", "at": "2026-10-26T10:05:00Z"}]),
-        );
-        visit["author"] = json!("link-a1-0123abcd");
-        st.update(&[visit], "pat");
-        assert!(st.items.is_empty(), "{:?}", st.items);
-        // a conversation of the person addressed to an agent is no message between agents
-        assert!(!is_ask(
-            &thread("ws#2", "2026-10-26T10:00:00Z", json!([])),
-            "pat"
-        ));
     }
 
     #[test]
