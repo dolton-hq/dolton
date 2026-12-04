@@ -401,7 +401,6 @@ impl Relay {
     pub fn act_lines(&self) -> Vec<Value> {
         lines(&self.0 .0.lock().unwrap().acts)
     }
-
 }
 
 /// The Dolton app asked the person to allow an agent in an app, and the person did not
@@ -498,7 +497,6 @@ mod tests {
         assert!(address("https://user@evil.example").is_err());
         assert!(address("file:///etc/passwd").is_err());
     }
-
 }
 
 #[cfg(test)]

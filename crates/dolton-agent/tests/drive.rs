@@ -745,7 +745,11 @@ fn the_old_memory_tool_does_not_pass_the_rules_of_the_notes() {
         sales.files(json!({"command": "read", "path": "/drive/notes/finance/payroll.md"}));
     assert!(refused && !said.contains("9000"), "{said}");
     // the old tool memory is gone: a call of it is refused, and nothing is read
-    let (said, refused) = call(&sales, "memory", json!({"command": "view", "path": "/memories/workspace/finance/payroll.md"}));
+    let (said, refused) = call(
+        &sales,
+        "memory",
+        json!({"command": "view", "path": "/memories/workspace/finance/payroll.md"}),
+    );
     assert!(refused && !said.contains("9000"), "{said}");
     // the note of the team is as it was
     let (said, _) = crate_person_read(&base, "/drive/notes/finance/payroll.md");

@@ -1193,9 +1193,7 @@ pub fn team(h: &Http, what: &str, person: &str) -> Result<Value> {
                 .unwrap_or_else(|| person.to_string());
             json!({"id": person, "name": name, "team": ws.name})
         }
-        _ => bail!(
-            "a page reads agents, notes, applications or me of the team, not {what:?}"
-        ),
+        _ => bail!("a page reads agents, notes, applications or me of the team, not {what:?}"),
     })
 }
 
@@ -1927,10 +1925,6 @@ fn page_bytes(h: &Http, app: &str, token: &str, path: &str) -> Result<Vec<u8>> {
         Err(e) => Err(e),
     }
 }
-
-
-
-
 
 /// The application whose records a page reads: its own, or with `?app=<id or title>`
 /// another application that lives in the workspace. The data are the team's, and an

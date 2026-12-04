@@ -824,8 +824,7 @@ fn person(h: &Http, who: &Pass) -> Who {
     Who::person(&person_of(h, who.as_ref().map(|w| &w.0)).id)
 }
 
-impl Http {
-}
+impl Http {}
 
 async fn delete_agent(
     State(h): State<Http>,
@@ -1199,7 +1198,14 @@ pub fn web_call(h: &Http, tab: &crate::workspace::Tab, agent: &str, op: &Value) 
     }
     let began = std::time::Instant::now();
     let answer = crate::own_tool::call(h, tab, agent, op);
-    h.connector.record(&tab.id, agent, op, &answer, began.elapsed(), &Default::default());
+    h.connector.record(
+        &tab.id,
+        agent,
+        op,
+        &answer,
+        began.elapsed(),
+        &Default::default(),
+    );
     answer
 }
 

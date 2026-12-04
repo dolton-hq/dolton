@@ -342,9 +342,7 @@ fn agents_act_in_a_tool_of_the_person_through_its_mcp_server_and_still_read_its_
     assert_eq!(the_tool(&base)["signed_in"], true);
     let (words, refused) = agent_call(&base, "app", json!({"tab": "Orders desk"}));
     assert!(
-        !refused
-            && words.contains("list_orders (only reads)")
-            && words.contains("add_order"),
+        !refused && words.contains("list_orders (only reads)") && words.contains("add_order"),
         "{words}"
     );
     let (words, refused) = agent_call(&base, "app", add);
@@ -380,9 +378,7 @@ fn a_tool_with_no_mcp_server_is_read_and_a_call_to_act_says_what_is_missing() {
 
     let (words, refused) = agent_call(&base, "app", json!({"tab": "Orders desk"}));
     assert!(
-        !refused
-            && words.contains("has no MCP server")
-            && words.contains("cannot act in it"),
+        !refused && words.contains("has no MCP server") && words.contains("cannot act in it"),
         "{words}"
     );
 
@@ -488,4 +484,3 @@ fn only_the_person_at_this_computer_makes_dolton_look_for_a_server() {
     assert!(t.lock().unwrap().hits.is_empty());
     assert_eq!(the_tool(&base)["mcp"], "");
 }
-

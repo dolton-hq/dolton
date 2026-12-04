@@ -55,4 +55,3 @@ fn the_gateway_s_word_on_whose_agent_it_is_is_kept_and_the_person_joins_the_peop
     assert!(ws.people().others.contains(&"ben".to_string()));
     assert_eq!(ws.person_of_agent("codex"), "ben");
 }
-

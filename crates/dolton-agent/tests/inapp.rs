@@ -238,7 +238,11 @@ fn a_page_of_one_application_reads_the_records_of_another_and_a_guest_does_not()
         .unwrap();
     let page = format!("{base}{}", open["url"].as_str().unwrap());
     // its own records: none; the records of Deals, by its title and by its id
-    let own: Value = ureq::get(&format!("{page}api/records/deals")).call().unwrap().into_json().unwrap();
+    let own: Value = ureq::get(&format!("{page}api/records/deals"))
+        .call()
+        .unwrap()
+        .into_json()
+        .unwrap();
     assert_eq!(own["records"], json!({}), "{own}");
     for name in ["Deals", "deals", deals.as_str()] {
         let got: Value = ureq::get(&format!("{page}api/records/deals?app={name}"))
@@ -269,7 +273,11 @@ fn a_page_of_one_application_reads_the_records_of_another_and_a_guest_does_not()
     ureq::put(&format!("{page}api/records/deals/d1?app=Deals"))
         .send_json(json!({"name": "changed"}))
         .unwrap();
-    let still: Value = ureq::get(&format!("{page}api/records/deals?app=Deals")).call().unwrap().into_json().unwrap();
+    let still: Value = ureq::get(&format!("{page}api/records/deals?app=Deals"))
+        .call()
+        .unwrap()
+        .into_json()
+        .unwrap();
     assert_eq!(still["records"]["d1"]["name"], "Northwind", "{still}");
 }
 

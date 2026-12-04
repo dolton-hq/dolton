@@ -775,10 +775,7 @@ impl Session {
             *self.last_call.lock().unwrap() = Instant::now();
         }
         // a wrong argument of these tools is refused in words, before the tool does anything
-        if matches!(
-            name,
-            "files" | "app" | "wait_for_work" | "message"
-        ) {
+        if matches!(name, "files" | "app" | "wait_for_work" | "message") {
             let def = self.all_tools().into_iter().find(|t| t["name"] == name);
             if let Some(why) = def.and_then(|d| check_args(&d, args)) {
                 return error(why);
@@ -982,7 +979,7 @@ impl Session {
             "/api/setup",
             Some(json!({
                 "agent": self.agent, "connect": s("connect"), "title": s("title"),
-                
+
             })),
         )
     }

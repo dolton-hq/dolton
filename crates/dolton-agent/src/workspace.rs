@@ -738,5 +738,4 @@ mod tests {
             .unwrap()
             .contains("\"trash\":{\"days\":7}"));
     }
-
 }

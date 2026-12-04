@@ -388,10 +388,7 @@ fn no_token_reaches_an_agent_a_page_a_log_or_a_record() {
     }
     // what the pages of each person read
     for pass in [&yara, &maya, &eli] {
-        for path in [
-            "/api/applications",
-            "/api/workspace",
-        ] {
+        for path in ["/api/applications", "/api/workspace"] {
             let (code, page) = t.as_person(pass, "GET", path, None);
             assert_eq!(code, 200, "{path}: {page}");
         }

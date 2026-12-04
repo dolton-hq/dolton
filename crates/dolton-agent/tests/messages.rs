@@ -80,10 +80,7 @@ fn an_agent_sends_a_message_with_one_tool_and_no_one_changes_it() {
         "ask",
         json!({"to": "gtm", "text": "Which firms have a person?"}),
     );
-    assert!(
-        old.contains("ask is no tool of this workspace"),
-        "{old}"
-    );
+    assert!(old.contains("ask is no tool of this workspace"), "{old}");
     // a file is no message: the inbox is for reading only
     let file = no(
         &lead,

@@ -157,7 +157,6 @@ impl Memory {
     }
 
     // ------------------------------------------------------------- the tool
-
 }
 
 // ------------------------------------------------------------------ helpers
@@ -174,8 +173,16 @@ mod recall_tests {
             &tmp.path().join("memory"),
         );
         m.prepare().unwrap();
-        std::fs::write(tmp.path().join("memory/prices.md"), "# Prices\n\nThe plan costs 49 a month.\n").unwrap();
-        std::fs::write(m.memory_dir().join("style.md"), "Titles carry the release name alone.\n").unwrap();
+        std::fs::write(
+            tmp.path().join("memory/prices.md"),
+            "# Prices\n\nThe plan costs 49 a month.\n",
+        )
+        .unwrap();
+        std::fs::write(
+            m.memory_dir().join("style.md"),
+            "Titles carry the release name alone.\n",
+        )
+        .unwrap();
         // a stand-in for the model: one number for prices, one for releases
         let embed = |texts: &[String]| -> Result<Vec<Vec<f32>>> {
             Ok(texts
@@ -230,5 +237,4 @@ mod tests {
             .unwrap()
             .contains("short titles"));
     }
-
 }
