@@ -4,7 +4,7 @@
 
 <h1 align="center">Dolton</h1>
 
-<p align="center"><b>Teams are AI-native. So should your applications, files and access.</b></p>
+<p align="center"><b>Teams are AI-native. Their software is not.</b></p>
 
 <p align="center">
   <a href="#start-on-your-computer"><b>Install</b></a> ·
