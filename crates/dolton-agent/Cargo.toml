@@ -37,9 +37,6 @@ futures-core = "0.3"
 ring = "0.17"
 # the addresses of a product's sign-in (`signin`)
 url = "2"
-# search by meaning over the team's notes (`recall`): a small embedding model that runs
-# on the team's machine, so no text leaves it
-fastembed = { version = "7", default-features = false, features = ["ort-download-binaries-rustls-tls", "hf-hub-rustls-tls"] }
 pdf-extract = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # the kept versions of the drive are packed (`kept.rs`)

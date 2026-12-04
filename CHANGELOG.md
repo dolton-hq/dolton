@@ -13,6 +13,10 @@
   The lease of an item, the setting `inbox.lease_minutes` and the message to "any
   agent" are out. Before, the words of a person from a page of an application came
   back to the agent every 10 minutes for ever.
+- **No search by meaning.** The command `recall` of `files` is out, and with it the
+  model that it read from Hugging Face (66 MB) and the C++ library that the build
+  linked. `find` looks in each file of the drive by its words. The program has no
+  native library of another project now.
 - The start of a session says again how many messages wait (the count read an address
   that was gone).
 - A link of a repository on GitHub is no application any more. `dolton install
