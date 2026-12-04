@@ -2785,75 +2785,6 @@ async fn application_share(h: Http, pass: Pass, id: String, req: Option<ShareReq
 }
 
 #[derive(Deserialize)]
-struct LaterReq {
-    /// Take the later version of the original as a draft.
-    #[serde(default)]
-    take: bool,
-    /// The draft of the later version becomes the person's page.
-    #[serde(default)]
-    r#use: bool,
-    /// The person says yes: their own changes of the page go.
-    #[serde(default)]
-    replace: bool,
-    /// Put the draft of the later version away.
-    #[serde(default)]
-    drop: bool,
-}
-
-/// A later version of the original of a copy: `GET` says if one is ready, `POST {take}`
-/// makes it a draft, `POST {use}` makes the draft the person's page, and `POST {drop}`
-/// puts the draft away. Only a person.
-async fn get_application_later(
-    State(h): State<Http>,
-    pass: Pass,
-    UrlPath(id): UrlPath<String>,
-) -> Response {
-    application_later(h, pass, id, None).await
-}
-
-async fn post_application_later(
-    State(h): State<Http>,
-    pass: Pass,
-    UrlPath(id): UrlPath<String>,
-    Json(req): Json<LaterReq>,
-) -> Response {
-    application_later(h, pass, id, Some(req)).await
-}
-
-async fn application_later(h: Http, pass: Pass, id: String, req: Option<LaterReq>) -> Response {
-    if pass.as_ref().is_some_and(|w| w.0.kind != "person") {
-        return refused(anyhow!(
-            "only a person takes a later version of an application"
-        ));
-    }
-    let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-    match blocking(move || {
-        if let Some(req) = req {
-            if req.take {
-                crate::inapp::later_take(&h, &id, &me)?;
-            }
-            if req.r#use {
-                crate::inapp::later_use(&h, &id, req.replace)?;
-            }
-            if req.drop {
-                crate::inapp::later_drop(&h, &id)?;
-            }
-        }
-        let mut now = crate::inapp::later(&h, &id)?;
-        if now["draft"] == true {
-            // where the person looks at the draft before it replaces their page
-            now["look"] = json!(crate::inapp::draft_address(&h, &id, &me)?);
-        }
-        Ok(now)
-    })
-    .await
-    {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
-    }
-}
-
-#[derive(Deserialize)]
 struct ExportQuery {
     /// The records and the files that were put in go with the export.
     #[serde(default)]
@@ -2982,10 +2913,6 @@ pub fn router(h: Http) -> Router {
         )
         .route("/api/applications/{id}/tools", get(get_application_tools))
         .route("/api/calls/{id}", post(post_call_yes))
-        .route(
-            "/api/applications/{id}/later",
-            get(get_application_later).post(post_application_later),
-        )
         .route("/api/applications/{id}/export", get(get_application_export))
         .route("/api/talk/agents", get(get_talk_agents))
         .route("/api/talk/card", post(post_talk_card))

@@ -323,16 +323,6 @@ pub fn copy_version(h: &Http, app: &str, part: &str) -> String {
     B64.encode(all.finish())
 }
 
-/// The version of the page that a reader of the link would take now. The owner must
-/// give copies, as for the copy itself.
-pub fn copy_version_out(h: &Http, app: &str) -> Result<Value> {
-    if share(h, app).is_none_or(|s| s["copy"] != true && s["level"] != "copy") {
-        bail!("the owner of this application does not give copies of it");
-    }
-    tab(h, app)?;
-    Ok(json!({"dolton_application": 1, "version": copy_version(h, app, "page")}))
-}
-
 /// The parts of the link for everybody of an application: `<base>/apps/<team>/<app>/t/<token>/`.
 /// None: the link is another thing.
 pub fn is_share_link(link: &str) -> bool {
@@ -467,107 +457,6 @@ fn copied_set(h: &Http, app: &str, change: impl FnOnce(&mut Value)) -> Result<()
     };
     change(&mut c);
     write_whole(&dir(h, app).join("copied.json"), c.to_string().as_bytes())
-}
-
-/// How often a copy asks its original for a later version, in minutes.
-pub const LATER_CHECK_MINUTES: u64 = 10;
-
-/// What a copy knows of a later version of its original: `later` (the original changed
-/// after the copy was taken, and its owner still gives copies), `draft` (the person took
-/// the later version, and it waits as a draft) and `changed` (the person's page is not
-/// the page that was copied). An application that is no copy, and an original whose link
-/// is off or does not answer, have no later version: that is no error.
-pub fn later(h: &Http, app: &str) -> Result<Value> {
-    tab(h, app)?;
-    let none = json!({"later": false, "draft": false, "changed": false});
-    let Some(mut c) = copied(h, app) else {
-        return Ok(none);
-    };
-    // the link is checked each time, as on the day of the copy
-    let Some((link, _)) = c["link"].as_str().and_then(|l| copy_source(l).ok()) else {
-        return Ok(none);
-    };
-    if c["checked_s"].as_u64().unwrap_or(0) + LATER_CHECK_MINUTES * 60 <= now_s() {
-        let seen = copy_fetch(&link, "api/copy/version")
-            .ok()
-            .and_then(|v| v["version"].as_str().map(str::to_string));
-        copied_set(h, app, |c| {
-            c["checked_s"] = json!(now_s());
-            c["seen"] = json!(seen);
-        })?;
-        c = copied(h, app).unwrap_or(c);
-    }
-    let taken = draft(h, app).is_some_and(|d| d["later"].is_string());
-    Ok(json!({
-        "later": !taken && c["seen"].as_str().is_some_and(|seen| seen != c["version"]),
-        "draft": taken,
-        "changed": c["version"] != copy_version(h, app, "page").as_str(),
-    }))
-}
-
-/// The person takes the later version of the original: it becomes a draft, beside the
-/// page that the person uses, with a copy of the records to try it on. Nothing of the
-/// person's page or records changes.
-pub fn later_take(h: &Http, app: &str, person: &str) -> Result<()> {
-    tab(h, app)?;
-    let (link, _) = copied(h, app)
-        .and_then(|c| copy_source(c["link"].as_str()?).ok())
-        .ok_or_else(|| anyhow!("this application is no copy: it has no later version"))?;
-    if let Some(d) = draft(h, app) {
-        if d["later"].is_string() {
-            return Ok(());
-        }
-        bail!(
-            "{} has a change of this application in work: take the later version when that change is published",
-            d["by"].as_str().unwrap_or("an agent")
-        );
-    }
-    let v = copy_fetch(&link, "api/copy")?;
-    let base = dir(h, app);
-    for old in [DRAFT, DRAFT_RECORDS] {
-        let _ = std::fs::remove_dir_all(base.join(old));
-    }
-    std::fs::create_dir_all(base.join(DRAFT))?;
-    draft_records(h, app)?;
-    let start = |later: &str| {
-        write_whole(
-            &base.join("draft.json"),
-            json!({"by": person, "at": dolton_core::collab::now_rfc3339(), "later": later})
-                .to_string()
-                .as_bytes(),
-        )
-    };
-    let put = || -> Result<()> {
-        start("")?;
-        copy_put(h, app, DRAFT, &v)?;
-        start(&copy_version(h, app, DRAFT))
-    };
-    if let Err(e) = put() {
-        let _ = draft_drop(h, app);
-        return Err(e);
-    }
-    Ok(())
-}
-
-/// The later version that waits as a draft becomes the person's page. When the person
-/// changed the page after the copy, it needs their yes (`replace`): their changes go.
-/// The page of before is kept one time, and the records stay.
-pub fn later_use(h: &Http, app: &str, replace: bool) -> Result<()> {
-    if !later(h, app)?["draft"].as_bool().unwrap_or(false) {
-        bail!("no later version waits as a draft: take it first");
-    }
-    if later(h, app)?["changed"] == true && !replace {
-        bail!("you changed this page after you took the copy: the later version replaces your changes, and that needs your yes");
-    }
-    draft_publish(h, app)
-}
-
-/// The later version that waits as a draft is put away: the person's page stays.
-pub fn later_drop(h: &Http, app: &str) -> Result<()> {
-    if draft(h, app).is_some_and(|d| d["later"].is_string()) {
-        draft_drop(h, app)?;
-    }
-    Ok(())
 }
 
 /// For the agents: this application is a copy that came from another workspace. What its
@@ -2284,22 +2173,6 @@ async fn api_copy(State(h): State<Http>, UrlPath((_team, app, token)): At) -> Re
     }
 }
 
-async fn api_copy_version(State(h): State<Http>, UrlPath((_team, app, token)): At) -> Response {
-    match run(move || {
-        who_any(&h, &app, &token)?;
-        copy_version_out(&h, &app)
-    })
-    .await
-    {
-        Ok(v) => {
-            let mut r = Json(v).into_response();
-            open_to_page(r.headers_mut());
-            r
-        }
-        Err(e) => no(StatusCode::FORBIDDEN, e),
-    }
-}
-
 async fn preflight() -> Response {
     let mut r = StatusCode::NO_CONTENT.into_response();
     open_to_page(r.headers_mut());
@@ -2333,10 +2206,6 @@ pub fn router(h: Http) -> Router {
         .route(
             &format!("{BASE}/api/copy"),
             get(api_copy).options(preflight),
-        )
-        .route(
-            &format!("{BASE}/api/copy/version"),
-            get(api_copy_version).options(preflight),
         )
         .route(
             &format!("{BASE}/api/files/{{name}}"),
