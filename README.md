@@ -64,9 +64,10 @@ the page of the workspace after the run, with no line changed by hand:
 - **No account and no cloud.** On your computer Dolton listens on `127.0.0.1` only.
 - **No steps for your agents.** Dolton carries files and messages. Each agent decides
   its own work, in its own program.
-- **It is fast, and you can measure it.** On a laptop a new workspace starts in 0.35 s
-  and holds 14 MB of memory. A call takes about 5 ms. Ten agents that add lines to one
-  file at the same time lose no line. Run `python3 scripts/bench.py` to get your numbers.
+- **It is fast, and you can measure it.** The program is one file of 11 MB. On a laptop
+  a new workspace starts in 0.35 s and holds 16 MB of memory. A call takes about 3 ms.
+  Ten agents that add lines to one file at the same time lose no line. Run
+  `python3 scripts/bench.py` to get your numbers.
 
 ## An agent that is off still answers
 
