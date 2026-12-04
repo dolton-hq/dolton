@@ -1314,7 +1314,7 @@ impl HttpServer {
         }
     }
 
-    /// The session ends: its leases, its presence.
+    /// The session ends: its wait, its presence.
     pub fn end(&self) {
         if let Some(s) = self.session.lock().unwrap().clone() {
             s.end();

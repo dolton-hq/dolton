@@ -137,39 +137,23 @@ impl Asks {
         self.with(|l| find(l, &id).cloned())
     }
 
-    /// A person or an agent opens a conversation, for `to` (an agent, a person, or ""
-    /// for any agent: `inbox::ANY_AGENT`). `more`: more fields of its first step
-    /// (`text`, `project`, `repo`).
+    /// A message for `to` (an agent or a person), of the service or of a person. `more`:
+    /// more fields of its first step (`text`, `about`).
     pub fn open(&self, author: &str, body: &str, to: &str, more: &Value) -> Result<Value, String> {
         let body = body.trim();
         if body.is_empty() {
             return Err("write the message first".into());
         }
-        let to = if to.trim().is_empty() {
-            crate::inbox::ANY_AGENT
-        } else {
-            to.trim()
-        };
+        let to = to.trim();
+        if to.is_empty() {
+            return Err("name the agent or the person that the message is for".into());
+        }
         self.with(|l| {
             let id = format!("{PREFIX}{}", l.len() + 1);
             let mut step = json!({"op": "open", "id": id, "author": author, "to": to, "body": body, "at": now_rfc3339()});
             merge(&mut step, more);
             self.step(l, step)?;
             Ok(find(l, &id).cloned().unwrap_or(Value::Null))
-        })
-    }
-
-    /// The conversation is the agent's from now on: a session of it took it.
-    pub fn address(&self, words: &str, to: &str) -> Result<(), String> {
-        let id = id_of(words).ok_or_else(|| format!("no conversation {words:?}"))?;
-        self.with(|l| {
-            if find(l, &id).is_none_or(|t| t["to"] == to) {
-                return Ok(());
-            }
-            self.step(
-                l,
-                json!({"op": "to", "thread": id, "to": to, "at": now_rfc3339()}),
-            )
         })
     }
 

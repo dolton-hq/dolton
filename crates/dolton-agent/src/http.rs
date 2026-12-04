@@ -272,8 +272,7 @@ impl Http {
         Ok(tab)
     }
 
-    /// The session of a one-session agent ended: the roster says so, and its
-    /// comments go back to any agent.
+    /// The session of a one-session agent ended: the roster says so.
     pub fn end_session_agent(&self, agent: &str, session: &str) -> Result<bool> {
         let _guard = self.trash.lock.lock().unwrap();
         let mut ws = self.load()?;
@@ -1225,29 +1224,16 @@ pub fn signed_in_call(
     }
 }
 
-/// The conversation that an agent works on when it makes a call: the one that the call
-/// names (`task`) when the agent is in it, else the one conversation that a session of
-/// the agent has taken now. Empty: none.
+/// The message that an agent works on when it makes a call: the one that the call names
+/// (`task`), when it was to the agent. Empty: none.
 fn thread_of(h: &Http, agent: &str, task: &str) -> String {
     if let Some(t) = crate::asks::id_of(task).and_then(|id| h.inbox.asks.get(&id)) {
         let of = |k: &str| t[k].as_str().unwrap_or("");
-        let any = of("to").is_empty() || of("to") == crate::inbox::ANY_AGENT;
-        if of("author") == agent || of("to") == agent || any {
+        if of("to") == agent {
             return of("id").to_string();
         }
     }
-    let summary = h.inbox.state().summary();
-    let taken: Vec<&str> = summary["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|i| i["state"] == "picked" && i["by"] == agent)
-        .filter_map(|i| i["thread"].as_str())
-        .collect();
-    match taken[..] {
-        [one] => one.to_string(),
-        _ => String::new(),
-    }
+    String::new()
 }
 
 /// A product that asks for no sign-in is open to each person with no step of theirs: at
@@ -1481,7 +1467,7 @@ pub struct WaitReq {
 }
 
 /// `wait_for_work` of a session: the work at once, or when it comes, or
-/// nothing at the end of the time. The items are the session's for a while.
+/// nothing at the end of the time. An item is given one time.
 async fn post_inbox_wait(State(h): State<Http>, Json(req): Json<WaitReq>) -> Response {
     if req.agent.trim().is_empty() || req.session.trim().is_empty() {
         return bad(anyhow!("give the agent and the session"));
@@ -1493,28 +1479,16 @@ async fn post_inbox_wait(State(h): State<Http>, Json(req): Json<WaitReq>) -> Res
     );
     let inbox = h.inbox.clone();
     let (got, left) = tokio::task::spawn_blocking(move || {
-        let (got, left) = inbox.wait(
+        inbox.wait(
             &req.agent,
             &req.session,
             req.max_items.unwrap_or(3),
             timeout,
-        );
-        // a message for any agent is the agent's that took it
-        inbox.address(&req.agent, &got);
-        // the answer to a message of the agent reached it: the conversation is done
-        inbox.close_answers(&req.agent, &got);
-        (got, left)
+        )
     })
     .await
     .unwrap_or_default();
-    let items: Vec<Value> = got
-        .iter()
-        .map(|(i, again)| {
-            let mut v = i.json();
-            v["again"] = json!(again);
-            v
-        })
-        .collect();
+    let items: Vec<Value> = got.iter().map(|i| json!(i)).collect();
     let text = crate::inbox::work_text(&got, left);
     Json(json!({"items": items, "remaining": left, "empty": got.is_empty(), "text": text}))
         .into_response()
@@ -1527,14 +1501,20 @@ pub struct NewsReq {
     pub agent: String,
 }
 
-/// The news of a session after a tool call: what was written on the items it holds
-/// since it was told (its leases go on), and the messages of the agent's inbox that
-/// came since it was told. Each is told once.
+/// How many messages wait for each agent now.
+async fn get_inbox(State(h): State<Http>) -> Response {
+    let mut agents = serde_json::Map::new();
+    for i in &h.inbox.state().items {
+        let n = agents.get(&i.agent).and_then(Value::as_u64).unwrap_or(0);
+        agents.insert(i.agent.clone(), json!(n + 1));
+    }
+    Json(json!({"agents": agents})).into_response()
+}
+
+/// The news of a session after a tool call: the messages of the agent's inbox that came
+/// since it was told. Each is told once.
 async fn post_inbox_news(State(h): State<Http>, Json(req): Json<NewsReq>) -> Response {
-    let news = h
-        .inbox
-        .state()
-        .news(&req.session, &req.agent, std::time::Instant::now());
+    let news = h.inbox.state().news(&req.session, &req.agent);
     let text = crate::inbox::news_words(&news);
     Json(json!({"text": text, "new": news.fresh.len(), "queued": news.queued})).into_response()
 }
@@ -1547,21 +1527,17 @@ pub struct ReleaseReq {
     pub agent: Option<String>,
 }
 
-/// The end of a session: its items go back to the queue, its open wait ends, and an
-/// agent of that one session is gone.
+/// The end of a session: its open wait ends, and an agent of that one session is gone.
 async fn post_inbox_release(State(h): State<Http>, Json(req): Json<ReleaseReq>) -> Response {
-    let n = h.inbox.state().end_session(&req.session);
+    h.inbox.state().end_session(&req.session);
     if let Some(a) = req.agent {
         let (h2, s) = (h.clone(), req.session.clone());
         if let Err(e) = blocking(move || h2.end_session_agent(&a, &s)).await {
             tracing::warn!("the end of the session could not be written in the roster: {e:#}");
         }
     }
-    if n > 0 {
-        tracing::info!(released = n, "items are back in the queue");
-    }
     h.inbox.wake_waiters();
-    Json(json!({"released": n})).into_response()
+    Json(json!({"ok": true})).into_response()
 }
 
 // ------------------------------------------------------- connected sessions
@@ -1637,9 +1613,7 @@ pub struct Message {
 
 impl Http {
     /// A session that stopped with no end (no heartbeat for `ttl`) ends as
-    /// at a normal end: its items go back to the queue, and an agent of
-    /// that one session gets `ended` in the roster, so that its comments go
-    /// to any agent. In a thread of its own, while the service runs.
+    /// at a normal end: an agent of that one session gets `ended` in the roster. In a thread of its own, while the service runs.
     fn follow_presence(&self) {
         let h = self.clone();
         let _ = std::thread::Builder::new()
@@ -1657,7 +1631,7 @@ impl Http {
 
     /// The end of a session that stopped with no end.
     pub fn end_stopped(&self, session: &str, agent: &str) {
-        let n = self.inbox.state().end_session(session);
+        self.inbox.state().end_session(session);
         match self.end_session_agent(agent, session) {
             Ok(true) => tracing::info!(
                 session,
@@ -1668,9 +1642,6 @@ impl Http {
             Err(e) => {
                 tracing::warn!("the end of the session could not be written in the roster: {e:#}")
             }
-        }
-        if n > 0 {
-            tracing::info!(released = n, "items are back in the queue");
         }
         self.inbox.wake_waiters();
     }
@@ -2714,6 +2685,7 @@ pub fn router(h: Http) -> Router {
         .route("/api/sessions", post(post_session))
         .route("/api/sessions/{session}", delete(delete_session))
         // the mailbox of each agent
+        .route("/api/inbox", get(get_inbox))
         .route("/api/inbox/wait", post(post_inbox_wait))
         .route("/api/inbox/news", post(post_inbox_news))
         .route("/api/inbox/release", post(post_inbox_release))

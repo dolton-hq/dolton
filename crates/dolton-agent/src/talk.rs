@@ -1,18 +1,9 @@
-//! Dolton for agents that talk with each other: the card of each agent, a message
-//! from one agent to another, and the conversations as the person's screen reads them.
+//! Dolton for agents that talk with each other: the card of each agent, who is in the
+//! team (`agents`), and the messages of the team as the record reads them.
 //!
-//! This is all that the team's service gives an agent beside its notes: who is in
-//! the team (`agents`), a way to send a message (`ask`), a way to answer (`reply`)
-//! and its mailbox (`wait_for_work`). What an agent does after a message is its own
-//! work, in its own program.
-//!
-//! A conversation is a thread of the team (`crate::asks`): the agent that started
-//! it, the agent that it is for, and their messages. The inbox gives it to the agent
-//! whose turn it is (`crate::inbox::waits_for`), and closes it when the agent that
-//! asked takes an answer that is no question back.
-//!
-//! Two limits keep two agents from a talk with no end: the open conversations that
-//! one agent has with one other agent, and the messages in one conversation.
+//! A message between two agents is a file of the drive (`crate::drive`); the service
+//! tells the agent that it is for with a message of its own (`crate::asks`), which the
+//! inbox gives to that agent one time (`crate::inbox`).
 
 use crate::http::Http;
 use crate::workspace::{Persons, Workspace};
@@ -525,7 +516,6 @@ pub fn threads(h: &Http) -> Result<Vec<Value>> {
             Some(first) if several => format!("{first}'s {}", shown(a)),
             _ => shown(a),
         },
-        Err(_) if id.is_empty() || id == crate::inbox::ANY_AGENT => "any agent".to_string(),
         Err(_) if people.is_person(id) => person_name(id),
         Err(_) => id.to_string(),
     };
@@ -536,15 +526,6 @@ pub fn threads(h: &Http) -> Result<Vec<Value>> {
             "agent"
         }
     };
-    // the conversations that a session of an agent has taken
-    let summary = h.inbox.state().summary();
-    let taken: std::collections::HashSet<String> = summary["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|i| i["state"] == "picked")
-        .filter_map(|i| i["thread"].as_str().map(str::to_string))
-        .collect();
     let acts = act_lines(h)?;
     let mut out: Vec<Value> = h
         .inbox
@@ -558,11 +539,9 @@ pub fn threads(h: &Http) -> Result<Vec<Value>> {
             let last = msgs.last().copied().unwrap_or(t);
             let id = t["id"].as_str().unwrap_or("");
             let open = t["status"] == "open";
-            let turn = if open {
-                crate::inbox::waits_for(t, &people, true)
-            } else {
-                None
-            };
+            // an open message waits for the agent that it is to
+            let turn = Some(t["to"].as_str().unwrap_or("").to_string())
+                .filter(|a| open && !a.is_empty() && !people.is_person(a));
             let author_of = |m: &Value| m["author"].as_str().unwrap_or("").to_string();
             // it waits for a person: an agent wrote last, to a person, a first message or a question
             let with_person = msgs.iter().any(|m| people.is_person(&author_of(m)))
@@ -580,8 +559,6 @@ pub fn threads(h: &Http) -> Result<Vec<Value>> {
                 "done"
             } else if needs_you {
                 "needs_you"
-            } else if turn.is_some() && taken.contains(id) {
-                "working"
             } else {
                 "waiting"
             };
@@ -590,7 +567,6 @@ pub fn threads(h: &Http) -> Result<Vec<Value>> {
                 t["author"].as_str().unwrap_or(""),
                 t["to"].as_str().unwrap_or(""),
             );
-            let turn = turn.filter(|a| !a.is_empty());
             // the person of the conversation: the one it is to, else the first person
             // who wrote on it. In a team of several people a question waits for that
             // person, and not for the others

@@ -8,6 +8,13 @@
   application that a team hosts (`door-kit/`), the read of a web page through the
   desktop app (`read_page`), and the projects, repositories and spaces of a workspace.
   A `workspace.json` that names them still loads; the next save leaves them out.
+- **One simple inbox.** A message that waits for an agent is given one time, to the
+  first session of the agent that takes it with `wait_for_work`; the record keeps it.
+  The lease of an item, the setting `inbox.lease_minutes` and the message to "any
+  agent" are out. Before, the words of a person from a page of an application came
+  back to the agent every 10 minutes for ever.
+- The start of a session says again how many messages wait (the count read an address
+  that was gone).
 - A link of a repository on GitHub is no application any more. `dolton install
   <address of GitHub>` installs an application from a repository, as before.
 - **Six tools.** The old tools `memory`, `ask` and `reply` are gone. The notes of an

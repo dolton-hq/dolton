@@ -86,13 +86,6 @@ async fn each_teammate_acts_under_their_own_name_and_an_agent_reads_texts_for_it
         let file: Value = serde_json::from_slice(&std::fs::read(ws.join("workspace.json")).unwrap()).unwrap();
         assert_eq!(file["people"], json!([{"id": "maya", "name": "Maya Lee"}]), "{file}");
 
-        // Maya's message waits for an agent, as the owner's would; an agent's answer waits for the people
-        let people = dolton_agent::workspace::Workspace::load(&ws).unwrap().people();
-        let comment = json!({"id": "c1", "author": "maya", "to": "", "status": "open", "body": "Add a deal size column", "replies": []});
-        assert_eq!(dolton_agent::inbox::waits_for(&comment, &people, true).as_deref(), Some(""), "for any agent");
-        assert_eq!(dolton_agent::inbox::waits_for(&comment, "yara", true), None, "the rule of one person did not see her");
-        let answered = json!({"id": "c1", "author": "maya", "to": "", "status": "open", "body": "Add a deal size column", "replies": [{"id": "r1", "author": "builder", "body": "Done."}]});
-        assert_eq!(dolton_agent::inbox::waits_for(&answered, &people, true), None);
 
         // a pass of a person never acts as an agent of the roster
         let (code, why, _) = call(a.get(&format!("{open}/api/workspace")).set(pass::HEADER, &person("finance", "")), None);
