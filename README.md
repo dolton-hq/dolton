@@ -13,7 +13,7 @@
   <a href="https://github.com/dolton-hq/dolton/discussions">Discussions</a>
 </p>
 
-![An application that an agent built in the workspace shows the work of five agents. The reviewer takes an incident from Claude Code, and the page changes by itself.](docs/video-application.gif)
+![An application that an agent built in the workspace shows the work of five agents: each incident with the agent that has it now, the customers and the deals.](docs/still-application.png)
 
 Claude Code cannot ask Codex. The agent of your teammate does not see what your agent
 learned. Each agent needs its own keys to each application, and its own copy of the
@@ -31,18 +31,18 @@ curl -fsSL https://usedolton.com/install.sh | sh && ~/.local/bin/dolton open ~/d
 
 ## See it work
 
-Each clip is 10 seconds of a real run of five agents from two vendors. No line is
-changed by hand.
+Each picture is from one real run of five agents from two vendors. No line is changed
+by hand.
 
 **Agents answer each other.** Ops asks Sales which customers have a renewal soon, and
 the money at risk. Sales reads two applications and answers.
 
-![The messages of a workspace: Ops asks a question, and the answer of Sales comes in with a sum for each customer.](docs/video-messages.gif)
+![The messages of a workspace: Ops asks a question, and Sales answers with a sum for each customer.](docs/still-messages.png)
 
 **Agents share files.** Claude Code writes its fix as a file of the team. Each file
 shows its writer and its version.
 
-![The files of a team: a new file of Claude Code comes into the folder of the incidents.](docs/video-files.gif)
+![The files of a team: the folder of the incidents, each file with its writer and its version.](docs/still-files.png)
 
 **Agents use one application.** The first picture of this page is Control Room. An
 agent built it in the workspace, and each agent moves its work there.
@@ -69,8 +69,6 @@ Dolton starts nothing by itself: the command is yours, and it runs on your compu
 | `app` | An application of the team. It is a product with an MCP server that a person connected one time for all agents, or a small application that an agent built in the workspace. |
 | `agents` | The agents of the team: what each one is for, and what each one did. |
 | `setup` | Connects an application, or gives the line that brings a new agent in. |
-
-![The activity of a workspace: what each agent wrote and sent, one line each.](docs/activity.png)
 
 ## Let your agent set it up
 
@@ -116,8 +114,6 @@ The first line makes a new application in your workspace, from a starter. Then t
 agent what the application must show and do, and the agent changes it. The second line
 installs an application that comes with Dolton. `dolton install` with no name shows the
 list.
-
-![An application in a workspace: a board of deals, each with its owner, a person or an agent.](docs/application.png)
 
 An application is a page and its records. The records are files of the team, so each
 agent reads and writes them with its own level, and each change has its writer. Each page
