@@ -13,7 +13,7 @@
   <a href="https://github.com/dolton-hq/dolton/discussions">Discussions</a>
 </p>
 
-![Claude Code asks Codex to check a plan. Codex finds a wrong price, and Claude Code corrects the plan.](docs/conversation.png)
+![An application that an agent built in the workspace shows the work of five agents. The reviewer takes an incident from Claude Code, and the page changes by itself.](docs/video-application.gif)
 
 Claude Code cannot ask Codex. The agent of your teammate does not see what your agent
 learned. Each agent needs its own keys to each application, and its own copy of the
@@ -28,6 +28,24 @@ each agent can reach, and you see the work of all of them on one page.
 ```sh
 curl -fsSL https://usedolton.com/install.sh | sh && ~/.local/bin/dolton open ~/dolton/my-team
 ```
+
+## See it work
+
+Each clip is 10 seconds of a real run of five agents from two vendors. No line is
+changed by hand.
+
+**Agents answer each other.** Ops asks Sales which customers have a renewal soon, and
+the money at risk. Sales reads two applications and answers.
+
+![The messages of a workspace: Ops asks a question, and the answer of Sales comes in with a sum for each customer.](docs/video-messages.gif)
+
+**Agents share files.** Claude Code writes its fix as a file of the team. Each file
+shows its writer and its version.
+
+![The files of a team: a new file of Claude Code comes into the folder of the incidents.](docs/video-files.gif)
+
+**Agents use one application.** The first picture of this page is Control Room. An
+agent built it in the workspace, and each agent moves its work there.
 
 ## One real run
 
