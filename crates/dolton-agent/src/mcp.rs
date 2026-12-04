@@ -9,7 +9,6 @@
 //! adds the agent to the roster of the team.
 
 use crate::journal::{self, local_text, now_ms};
-use crate::memory::Memory;
 use crate::workspace::Workspace;
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
@@ -732,9 +731,9 @@ impl Session {
         ));
         out.push(tool(
             "files",
-            "The drive of the team: one tree of files that every agent and person of the team shares, and your notes. /drive/team is what the team knows and how it works (/drive/team/objects holds the things of the firm: a folder for each kind, a file for each thing, and a SKILL.md that says the shape of the kind); /drive/notes the shared notes of the team (read /drive/notes/MEMORY.md first: you start with no memory of earlier work); /drive/apps the applications of the workspace (read only here); /drive/me your own notes, with your hand-off for your next session (/drive/me/handoff.md); /drive/inbox the messages between the agents, for reading only (send one with the tool message). Commands: list, read, write, edit, append, move, delete, history, restore, find (the lines that have each word), recall (the parts of the notes that answer a question, found by meaning). Each change keeps who made it, when, why and the source of the fact. A write of a file that exists names the version that you read (if_version), so no change of another agent is lost. When another writer was first and the two changes touch different parts (other lines, or other fields of a .json file that holds one object), the file gets both; when they touch the same part, the write is refused and you read again. edit and append change a part and need no version.",
+            "The drive of the team: one tree of files that every agent and person of the team shares, and your notes. /drive/team is what the team knows and how it works (/drive/team/objects holds the things of the firm: a folder for each kind, a file for each thing, and a SKILL.md that says the shape of the kind); /drive/notes the shared notes of the team (read /drive/notes/MEMORY.md first: you start with no memory of earlier work); /drive/apps the applications of the workspace (read only here); /drive/me your own notes, with your hand-off for your next session (/drive/me/handoff.md); /drive/inbox the messages between the agents, for reading only (send one with the tool message). Commands: list, read, write, edit, append, move, delete, history, restore, find (the lines that have each word). Each change keeps who made it, when, why and the source of the fact. A write of a file that exists names the version that you read (if_version), so no change of another agent is lost. When another writer was first and the two changes touch different parts (other lines, or other fields of a .json file that holds one object), the file gets both; when they touch the same part, the write is refused and you read again. edit and append change a part and need no version.",
             json!({
-                "command": {"type": "string", "enum": ["list", "read", "write", "edit", "append", "move", "delete", "history", "restore", "find", "recall"]},
+                "command": {"type": "string", "enum": ["list", "read", "write", "edit", "append", "move", "delete", "history", "restore", "find"]},
                 "path": {"type": "string", "description": "A file or a folder, as /drive/team/procedures/refunds.md. With no path, list gives the folders of the drive, history its newest changes, and find looks in team and notes."},
                 "text": {"type": "string", "description": "With write: the whole content. With append: the lines to add at the end."},
                 "old": {"type": "string", "description": "With edit: the text to replace, as it is in the file, at one place."},
@@ -747,7 +746,7 @@ impl Session {
                 "version": {"type": "integer", "description": "With read: an earlier version. With restore: the version to put back."},
                 "from_line": {"type": "integer", "description": "With read of a long file: the first line to give."},
                 "numbers": {"type": "boolean", "description": "With read: true to give each line with its number, to name a line to another agent. Do not copy the numbers into a write."},
-                "query": {"type": "string", "description": "With find: the words to look for. A line is found when it has each word. With recall: the question, in your own words."}}),
+                "query": {"type": "string", "description": "With find: the words to look for. A line is found when it has each word."}}),
             &["command"],
         ));
         out
@@ -803,8 +802,6 @@ impl Session {
             "agents" => self.talk_agents(args),
             // one application: its tools, or a call of one
             "app" => self.connector(if args["tool"].as_str().is_some_and(|t| !t.trim().is_empty()) { "app_call" } else { "app_tools" }, args),
-            // the notes by meaning, as a part of `files`
-            "files" if args["command"] == "recall" => self.recall(args),
             "setup" => self.talk_setup(args),
             // a message to another agent, or the conversation with one
             "message" => {
@@ -844,17 +841,6 @@ impl Session {
         }
     }
 
-    /// Whether this agent may read a file of the drive: the service checks the access
-    /// rules of the person, as for each other read of the agent.
-    fn may_read(&self, path: &str) -> bool {
-        let v = self.talk(
-            "POST",
-            "/api/drive",
-            Some(json!({"agent": self.agent, "command": "read", "path": path})),
-        );
-        v["isError"] != true
-    }
-
     /// The one record of the team in words (`crate::record`).
     fn record(&self, args: &Value) -> Value {
         let q: String = url::form_urlencoded::Serializer::new(String::new())
@@ -866,28 +852,6 @@ impl Session {
             )
             .finish();
         self.talk("GET", &format!("/api/record?{q}"), None)
-    }
-
-    fn recall(&self, args: &Value) -> Value {
-        let Ok(ws) = self.ws() else {
-            return error("workspace.json cannot be read");
-        };
-        let m = Memory::new(&ws.agent_dir(&self.agent), &ws.memory_dir());
-        // a search by meaning gives a note of the team only when the agent may read its file
-        let question = args["query"].as_str().unwrap_or("");
-        let hits = match m.recall_hits(question, &crate::recall::model) {
-            Ok(h) => h,
-            Err(e) => return error(e),
-        };
-        let shared = format!("{}/{}/", crate::memory::ROOT, crate::memory::WORKSPACE_ROOT);
-        let kept: Vec<_> = hits
-            .into_iter()
-            .filter(|h| match h.path.strip_prefix(&shared) {
-                Some(rel) => self.may_read(&format!("/drive/notes/{rel}")),
-                None => true,
-            })
-            .collect();
-        text(crate::recall::words(question.trim(), &kept))
     }
 
     /// The words of the team's service for a call of one of the team's tools.

@@ -55,7 +55,6 @@ pub mod open;
 /// A tool of the person's own that has an MCP server: the agents act in it through Dolton.
 pub mod own_tool;
 pub mod pass;
-pub mod recall;
 /// The one record of a team: calls, messages, file changes and steps of work, by time.
 pub mod record;
 /// The rules of a team at the door to its tools: a call against one is refused.
