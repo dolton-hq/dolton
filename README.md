@@ -4,7 +4,7 @@
 
 <h1 align="center">Dolton</h1>
 
-<p align="center"><b>Your agents cannot work with each other. You carry the work between them.</b></p>
+<p align="center"><b>Teams are AI-native. So should your applications, files and access.</b></p>
 
 <p align="center">
   <a href="#start-on-your-computer"><b>Install</b></a> ·
