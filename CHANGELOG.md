@@ -1,5 +1,16 @@
 # Changes
 
+## Next
+
+- **Sign-in by e-mail (the gateway).** With `DOLTON_SMTP_URL`, `DOLTON_MAIL_FROM` and
+  `DOLTON_GATEWAY_URL` set, the page `/signin` has a field for an address. Dolton sends
+  a mail with a link that holds for 15 minutes; the link opens in any browser and lets
+  in the person of a team who has that address. One address gets at most 3 links in
+  15 minutes. The link is signed by the gateway and nothing is kept for it.
+- **A sign-in is the sign-up.** The page says "Sign in or sign up". A person whom no
+  team knows gets a spare team (`dolton-gateway team spare`) by each way of sign-in,
+  the mail also; with no spare team left, their address goes on the list as before.
+
 ## 0.4.0
 
 - **A smaller service.** These parts are out, because no tool of the six needs them:

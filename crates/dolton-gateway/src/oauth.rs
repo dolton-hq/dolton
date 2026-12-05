@@ -408,6 +408,7 @@ pub(crate) fn page(title: &str, body: &str) -> Response {
 h1{{font-size:20px;font-weight:600;margin:0 0 8px}}p{{margin:0 0 6px;color:#a0a0a8;line-height:1.5}}
 .go,.quiet{{display:inline-block;margin:20px 4px 0;padding:10px 18px;border-radius:8px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid #e8e8ea}}
 .go{{background:#e8e8ea;color:#111214}}.quiet{{background:transparent;color:#e8e8ea;border-color:#3a3a40}}
+input{{display:block;box-sizing:border-box;width:280px;max-width:100%;margin:20px auto 0;padding:10px 12px;border-radius:8px;border:1px solid #3a3a40;background:#1a1b1e;color:#e8e8ea;font:inherit}}input:focus{{outline:none;border-color:#e8e8ea}}.wide{{box-sizing:border-box;width:280px;max-width:100%;margin:10px 0 0}}
 button:disabled{{opacity:.5;cursor:default}}[hidden]{{display:none}}
 small{{display:block;margin-top:18px;color:#6f6f78}}</style>
 <div class="box"><div class="mark"><b>D_</b> Dolton</div><h1>{title}</h1>{body}</div></html>"#

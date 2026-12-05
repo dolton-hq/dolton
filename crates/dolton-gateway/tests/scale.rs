@@ -311,7 +311,7 @@ async fn many_workspaces_through_one_gateway() {
     };
     let signer = Signer::from_file(&keys.path().join("door.pk8")).unwrap();
     let gw = serve_on(serve::router(
-        serve::Gateway::with_signin(db.clone(), signer, None, None, rules, vec![]).unwrap(),
+        serve::Gateway::with_signin(db.clone(), signer, None, None, rules, vec![], None).unwrap(),
     ))
     .await;
     let before = rss_mb(std::process::id());

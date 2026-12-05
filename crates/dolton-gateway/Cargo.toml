@@ -21,6 +21,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time",
 # to the team's machine (streams, no buffering), to SurrealDB (HTTP /rpc and /sql),
 # and with TLS to the webhooks of the wakes and to the sign-in providers
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+# the mail with the link of a sign-in, to the SMTP server that the owner sets
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "hostname", "tokio1-rustls-tls"] }
 futures-util = { version = "0.3", default-features = false }
 # SHA-256 of the tokens and the random bytes of new ones
 ring = "0.17"

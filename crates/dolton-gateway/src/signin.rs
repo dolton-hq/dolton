@@ -1,13 +1,23 @@
-//! A person signs in to the door with Google or GitHub. The provider says
-//! which e-mail address is theirs; the door lets in the person of a team who
-//! has that address (`dolton-gateway person email`). It makes no person and
-//! no team: an address that no team knows is refused with what to do.
+//! A person signs in to the door with a link in a mail, or with Google or
+//! GitHub. Each way says which e-mail address is theirs; the door lets in the
+//! person of a team who has that address (`dolton-gateway person email`).
+//!
+//! A sign-in is also the sign-up: a person whom no team knows gets a spare
+//! team (`dolton-gateway team spare`) and is its owner. With no spare team
+//! left, their address goes on the list (`dolton-gateway requests list`).
 //!
 //! | Route | For |
 //! |---|---|
-//! | `GET /signin` | the page with one button for each provider that is set |
+//! | `GET /signin` | the page: a field for the address when the mail is set, one button for each provider that is set |
+//! | `POST /signin/email` | a mail with a link to the address (`crate::mail`) |
+//! | `GET /signin/email/callback` | the link of the mail: a one-time code, then `/enter` |
 //! | `GET /signin/{provider}` | to the provider, with a signed state |
 //! | `GET /signin/{provider}/callback` | back from the provider: a one-time code, then `/enter` |
+//!
+//! The link of a mail holds for 15 minutes and is signed by the door: it names
+//! the address, and nothing is kept for it. It opens in any browser, so a
+//! person can ask on one device and open the mail on another. One address
+//! gets at most 3 links in 15 minutes, and the door sends at most 200.
 //!
 //! `?back=<request>` on the first two: the person came from the page of an agent's
 //! request to join (`crate::oauth`). The browser keeps the request for 10 minutes, and
@@ -16,27 +26,34 @@
 //! `?app=1` on the first two: the Dolton app asked, so the last step opens
 //! `dolton://enter?code=…` and the app keeps the session, not the browser.
 //! A provider is set by `DOLTON_GOOGLE_CLIENT_ID` + `DOLTON_GOOGLE_CLIENT_SECRET`
-//! or `DOLTON_GITHUB_CLIENT_ID` + `DOLTON_GITHUB_CLIENT_SECRET`.
+//! or `DOLTON_GITHUB_CLIENT_ID` + `DOLTON_GITHUB_CLIENT_SECRET`; the mail by
+//! `DOLTON_SMTP_URL` + `DOLTON_MAIL_FROM`.
 
 use crate::frame;
+use crate::mail::{self, Mailer};
 use crate::oauth::{escape, no_store, origin, page, random, with_query};
 use crate::serve::{https, Gateway};
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
+use axum::{Form, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// The label of the secret that signs the state of a sign-in.
 pub const LABEL: &str = "dolton-gateway: the sign-in of a person, v1";
 const STATE_LIFE_S: u64 = 600;
 const STATE_COOKIE: &str = "dolton_signin";
+/// How long the link of a mail holds.
+const LINK_LIFE_S: u64 = 900;
+/// The links that one address gets, and that the door sends, in the life of one link.
+const LINKS_FOR_ONE: usize = 3;
+const LINKS_FOR_ALL: usize = 200;
 /// The cookie that keeps the request of an agent that the person came from. Only `/enter`
 /// reads it.
 pub const BACK_COOKIE: &str = "dolton_back";
@@ -121,6 +138,20 @@ pub struct SignIn {
     key: ring::hmac::Key,
     providers: Vec<Provider>,
     http: reqwest::Client,
+    /// The mail of the sign-in by e-mail; none: that way is off.
+    mail: Option<Mailer>,
+    /// When a link was asked for: by address, and under "" for all addresses.
+    asked: Mutex<HashMap<String, Vec<Instant>>>,
+}
+
+/// What the link of a mail names.
+#[derive(Debug, PartialEq)]
+pub struct Link {
+    pub email: String,
+    /// The Dolton app asked.
+    pub app: bool,
+    /// The request of an agent that the person came from.
+    pub back: Option<String>,
 }
 
 fn now_s() -> u64 {
@@ -146,10 +177,16 @@ pub fn verified_emails(answer: &Value) -> Vec<String> {
 }
 
 impl SignIn {
-    pub fn new(signer: &dolton_core::pass::Signer, providers: Vec<Provider>) -> SignIn {
+    pub fn new(
+        signer: &dolton_core::pass::Signer,
+        providers: Vec<Provider>,
+        mail: Option<Mailer>,
+    ) -> SignIn {
         SignIn {
             key: ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &signer.derive(LABEL)),
             providers,
+            mail,
+            asked: Mutex::new(HashMap::new()),
             http: reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(5))
                 .timeout(Duration::from_secs(15))
@@ -180,6 +217,54 @@ impl SignIn {
         let (n, ends, app) = (parts.next()?, parts.next()?, parts.next()?);
         (!nonce.is_empty() && n == nonce && ends.parse::<u64>().ok()? > now_s())
             .then_some(app == "1")
+    }
+
+    /// The signed text of a link: the address, when the link ends, whether the app
+    /// asked and the request of an agent. The signature covers `mail:` and the text, so
+    /// a state of a provider is never a link.
+    fn link(&self, l: &Link) -> String {
+        let body = B64.encode(
+            serde_json::json!({"e": l.email, "x": now_s() + LINK_LIFE_S, "a": l.app, "b": l.back})
+                .to_string(),
+        );
+        let tag = ring::hmac::sign(&self.key, format!("mail:{body}").as_bytes());
+        format!("{body}.{}", B64.encode(tag.as_ref()))
+    }
+
+    /// What a link names, when it is ours and in time.
+    fn read_link(&self, text: &str) -> Option<Link> {
+        let (body, tag) = text.split_once('.')?;
+        ring::hmac::verify(
+            &self.key,
+            format!("mail:{body}").as_bytes(),
+            &B64.decode(tag).ok()?,
+        )
+        .ok()?;
+        let v: Value = serde_json::from_slice(&B64.decode(body).ok()?).ok()?;
+        (v["x"].as_u64()? > now_s()).then_some(())?;
+        Some(Link {
+            email: mail::address(v["e"].as_str()?)?,
+            app: v["a"].as_bool()?,
+            back: v["b"].as_str().and_then(request_id).map(str::to_string),
+        })
+    }
+
+    /// Whether one more link may go to this address now; it counts the link when it may.
+    fn may_send(&self, email: &str) -> bool {
+        let life = Duration::from_secs(LINK_LIFE_S);
+        let mut asked = self.asked.lock().unwrap();
+        asked.retain(|_, at| {
+            at.retain(|t| t.elapsed() < life);
+            !at.is_empty()
+        });
+        let count = |k: &str| asked.get(k).map_or(0, Vec::len);
+        if count(email) >= LINKS_FOR_ONE || count("") >= LINKS_FOR_ALL {
+            return false;
+        }
+        for k in [email, ""] {
+            asked.entry(k.to_string()).or_default().push(Instant::now());
+        }
+        true
     }
 
     /// The verified addresses of the person that the provider's code is for.
@@ -251,25 +336,120 @@ async fn choose(
         (false, Some(back)) => format!("?back={back}"),
         (false, None) => String::new(),
     };
-    if gw.signin.providers.is_empty() {
+    if gw.signin.providers.is_empty() && gw.signin.mail.is_none() {
         return page(
             "Sign in with a link",
             "<p>You sign in to this workspace with a one-time link. Ask the owner of your workspace for one.</p>",
         );
     }
+    // one button of the page is the main one: the mail when it is set, else each provider
+    let (form, class) = if gw.signin.mail.is_some() {
+        (
+            format!(
+                r#"<form method="post" action="/signin/email{app}"><input type="email" name="email" placeholder="you@company.com" aria-label="Your e-mail address" autocomplete="email" maxlength="200" required autofocus><button class="go wide">Continue with e-mail</button></form>"#
+            ),
+            "quiet wide",
+        )
+    } else {
+        (String::new(), "go")
+    };
     let buttons: String = gw
         .signin
         .providers
         .iter()
         .map(|p| {
             format!(
-                r#"<p><a class="go" href="/signin/{}{app}">Continue with {}</a></p>"#,
+                r#"<p><a class="{class}" href="/signin/{}{app}">Continue with {}</a></p>"#,
                 p.name,
                 escape(&p.title)
             )
         })
         .collect();
-    page("Sign in to Dolton", &buttons)
+    page("Sign in or sign up", &format!("{form}{buttons}"))
+}
+
+/// A person asks for a link: the mail goes to the address, and the page says so.
+async fn ask(
+    State(gw): State<Arc<Gateway>>,
+    Query(q): Query<HashMap<String, String>>,
+    Form(f): Form<HashMap<String, String>>,
+) -> Response {
+    let Some(mailer) = &gw.signin.mail else {
+        return redirect("/signin");
+    };
+    let typed = f.get("email").map(String::as_str).unwrap_or("");
+    let Some(email) = mail::address(typed) else {
+        return again(
+            "This is not an e-mail address",
+            "Write your address as name@company.com.",
+        );
+    };
+    if !gw.signin.may_send(&email) {
+        return again(
+            "Too many links",
+            "Dolton sent the links that it may send now. Open the last mail, or ask again in 15 minutes.",
+        );
+    }
+    let link = gw.signin.link(&Link {
+        email: email.clone(),
+        app: q.get("app").is_some_and(|a| a == "1"),
+        back: q
+            .get("back")
+            .and_then(|b| request_id(b))
+            .map(str::to_string),
+    });
+    let text = format!(
+        "Open this link to sign in to Dolton:\n\n{}/signin/email/callback?t={link}\n\nThe link holds for 15 minutes. If you did not ask for it, do nothing: nobody gets in without the link.\n",
+        mailer.base()
+    );
+    if let Err(e) = mailer
+        .send(&email, "Your sign-in link for Dolton", &text)
+        .await
+    {
+        tracing::warn!("sign-in: the mail was not sent: {e:#}");
+        return again(
+            "The mail was not sent",
+            "Dolton cannot send mail now. Try again in a moment.",
+        );
+    }
+    page(
+        "Look at your mail",
+        &format!(
+            "<p>{}</p>",
+            escape_long(&format!(
+                "A sign-in link is on its way to {email}. It holds for 15 minutes."
+            ))
+        ),
+    )
+}
+
+/// The link of a mail: the person has the address that it names.
+async fn link_callback(
+    State(gw): State<Arc<Gateway>>,
+    headers: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let Some(l) = q.get("t").and_then(|t| gw.signin.read_link(t)) else {
+        return again(
+            "This link is too old",
+            "A sign-in link holds for 15 minutes. Ask for a new one.",
+        );
+    };
+    let mut r = finish(&gw, &headers, &[l.email], "email", l.app).await;
+    // the request of an agent that the person came from: `/enter` sends them back to it
+    if let Some(back) = l.back.filter(|_| r.status() == StatusCode::SEE_OTHER) {
+        let secure = if https(gw.public_url(), &headers) {
+            "; Secure"
+        } else {
+            ""
+        };
+        if let Ok(v) = HeaderValue::from_str(&format!(
+            "{BACK_COOKIE}={back}; Path=/enter; HttpOnly; SameSite=Lax; Max-Age={STATE_LIFE_S}{secure}"
+        )) {
+            r.headers_mut().append(header::SET_COOKIE, v);
+        }
+    }
+    r
 }
 
 async fn start(
@@ -377,13 +557,25 @@ async fn callback(
             &format!("Your {} account has no verified e-mail address. Verify one there, then sign in again.", p.title),
         );
     }
-    let mut known = frame::enter_code_for_email(&gw.db, &emails).await;
+    finish(&gw, &headers, &emails, &p.name, app).await
+}
+
+/// The last step of each way: the person who has these addresses goes in. A person
+/// whom no team knows gets a spare team, or their address goes on the list.
+async fn finish(
+    gw: &Gateway,
+    headers: &HeaderMap,
+    emails: &[String],
+    how: &str,
+    app: bool,
+) -> Response {
+    let mut known = frame::enter_code_for_email(&gw.db, emails).await;
     if matches!(known, Ok(None)) {
         // a person whom no team knows gets a spare team when one is ready
         match frame::claim_spare(&gw.db, &emails[0]).await {
             Ok(Some(team)) => {
                 tracing::info!(team = %team, "a new person got a spare team");
-                known = frame::enter_code_for_email(&gw.db, &emails).await;
+                known = frame::enter_code_for_email(&gw.db, emails).await;
             }
             Ok(None) => {}
             Err(e) => tracing::warn!("sign-in: no spare team was given: {e:#}"),
@@ -393,7 +585,7 @@ async fn callback(
         Ok(Some(code)) => code,
         Ok(None) => {
             // a person whom no team knows asks for a team; the list is read by the owner of the service
-            return match frame::request_add(&gw.db, &emails[0], &p.name).await {
+            return match frame::request_add(&gw.db, &emails[0], how).await {
                 Ok(_) => page(
                     "You are on the list",
                     &format!(
@@ -424,13 +616,13 @@ async fn callback(
             );
         }
     };
-    tracing::info!(provider = %p.name, "a person signed in");
+    tracing::info!(provider = %how, "a person signed in");
     if !app {
         return redirect(&format!("/enter?code={code}"));
     }
     let link = with_query(
         "dolton://enter",
-        &[("code", &code), ("door", &origin(&gw, &headers))],
+        &[("code", &code), ("door", &origin(gw, headers))],
     );
     page(
         "You are signed in",
@@ -443,6 +635,11 @@ async fn callback(
 pub fn routes() -> Router<Arc<Gateway>> {
     Router::new()
         .route("/signin", get(choose))
+        .route(
+            "/signin/email",
+            get(|| async { redirect("/signin") }).post(ask),
+        )
+        .route("/signin/email/callback", get(link_callback))
         .route("/signin/{provider}", get(start))
         .route("/signin/{provider}/callback", get(callback))
 }
@@ -456,7 +653,45 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         dolton_core::pass::keygen(dir.path()).unwrap();
         let signer = dolton_core::pass::Signer::from_file(&dir.path().join("door.pk8")).unwrap();
-        SignIn::new(&signer, vec![])
+        SignIn::new(&signer, vec![], None)
+    }
+
+    #[test]
+    fn a_link_names_its_address_and_only_the_door_makes_one() {
+        let s = signin();
+        let l = Link {
+            email: "zed@example.com".into(),
+            app: true,
+            back: Some("req-1".into()),
+        };
+        let text = s.link(&l);
+        assert_eq!(s.read_link(&text), Some(l));
+        // another door, a changed address and a state of a provider are no link
+        assert_eq!(signin().read_link(&text), None);
+        let (body, tag) = text.split_once('.').unwrap();
+        let other = B64.encode(
+            String::from_utf8(B64.decode(body).unwrap())
+                .unwrap()
+                .replace("zed@", "eve@"),
+        );
+        assert_eq!(s.read_link(&format!("{other}.{tag}")), None);
+        assert_eq!(s.read_link(&s.state("n1", false)), None);
+        assert_eq!(s.read_link(""), None);
+    }
+
+    #[test]
+    fn one_address_gets_three_links_and_the_others_still_get_theirs() {
+        let s = signin();
+        for _ in 0..LINKS_FOR_ONE {
+            assert!(s.may_send("zed@example.com"));
+        }
+        assert!(!s.may_send("zed@example.com"));
+        assert!(s.may_send("yara@example.com"));
+        // the door stops at its own number
+        for i in 0..LINKS_FOR_ALL {
+            s.may_send(&format!("p{i}@example.com"));
+        }
+        assert!(!s.may_send("new@example.com"));
     }
 
     #[test]

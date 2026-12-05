@@ -17,6 +17,7 @@
 pub mod control;
 pub mod db;
 pub mod frame;
+pub mod mail;
 pub mod oauth;
 /// The runner behind feeds and jobs: a team that is due is asked, also when its machine sleeps.
 pub mod runner;

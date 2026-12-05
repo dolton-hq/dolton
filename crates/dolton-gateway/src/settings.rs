@@ -17,6 +17,7 @@
 //! | `DOLTON_GATEWAY_ASSET_TEAM` | the only team | whose machine serves the engine's shared files with no identity |
 //! | `DOLTON_GOOGLE_CLIENT_ID`, `DOLTON_GOOGLE_CLIENT_SECRET` | | people sign in with Google (`crate::signin`) |
 //! | `DOLTON_GITHUB_CLIENT_ID`, `DOLTON_GITHUB_CLIENT_SECRET` | | people sign in with GitHub |
+//! | `DOLTON_SMTP_URL`, `DOLTON_MAIL_FROM` | | people sign in with a link in a mail (`crate::mail`); needs `DOLTON_GATEWAY_URL` |
 //! | `DOLTON_WAKE_ALLOW_LOOPBACK` | off | `1`: a webhook may be `http://127.0.0.1` (a gateway on this computer, for a test) |
 
 use crate::db::{Db, Login};

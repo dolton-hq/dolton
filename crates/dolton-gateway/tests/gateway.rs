@@ -62,6 +62,8 @@ struct Setup {
     http: reqwest::Client,
     /// SurrealDB's address
     base: String,
+    /// the mails of the sign-in by e-mail: kept, not sent
+    mail: std::sync::Arc<std::sync::Mutex<Vec<dolton_gateway::mail::Sent>>>,
 }
 
 /// The fake team machine: every request needs a valid pass of the team acme.
@@ -335,8 +337,17 @@ async fn setup_with(rules: Rules) -> Option<Setup> {
         who: format!("{fake}/who"),
         ..dolton_gateway::signin::Provider::github("fake-id", "fake-secret")
     };
-    let gw =
-        serve::Gateway::with_signin(db.clone(), signer, None, None, rules, vec![provider]).unwrap();
+    let (mailer, mail) = dolton_gateway::mail::Mailer::kept("http://door.test");
+    let gw = serve::Gateway::with_signin(
+        db.clone(),
+        signer,
+        None,
+        None,
+        rules,
+        vec![provider],
+        Some(mailer),
+    )
+    .unwrap();
     let gw = serve_on(serve::router(gw)).await;
     Some(Setup {
         _surreal: surreal,
@@ -346,6 +357,7 @@ async fn setup_with(rules: Rules) -> Option<Setup> {
         builder,
         http,
         base,
+        mail,
     })
 }
 
@@ -2903,6 +2915,219 @@ async fn a_new_person_gets_a_spare_team_at_the_first_sign_in_and_each_spare_goes
         .await
         .unwrap()
         .is_none());
+}
+
+/// A person asks for a link by e-mail: the page of the answer, and the path of the link
+/// in the mail that went to them (none: no mail went).
+async fn ask_link(s: &Setup, email: &str, query: &str) -> (String, Option<String>) {
+    let before = s.mail.lock().unwrap().len();
+    let r = s
+        .http
+        .post(format!("{}/signin/email{query}", s.gw))
+        .form(&[("email", email)])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let page = r.text().await.unwrap();
+    let mails = s.mail.lock().unwrap();
+    let link = mails.get(before).map(|m| {
+        let at = m
+            .text
+            .find("http://door.test/")
+            .expect("a link of the door");
+        let link = m.text[at + "http://door.test".len()..]
+            .split_whitespace()
+            .next()
+            .unwrap();
+        link.to_string()
+    });
+    (page, link)
+}
+
+#[tokio::test]
+async fn a_person_signs_in_with_a_link_in_a_mail() {
+    let Some(s) = setup().await else { return };
+    // the page has the field for the address, and the provider below it
+    let page = s.http.get(format!("{}/signin", s.gw)).send().await.unwrap();
+    let page = page.text().await.unwrap();
+    assert!(page.contains("Sign in or sign up"), "{page}");
+    assert!(
+        page.contains(r#"<form method="post" action="/signin/email">"#)
+            && page.contains("Continue with e-mail")
+            && page.contains(r#"class="quiet wide" href="/signin/github""#),
+        "{page}"
+    );
+    // a text that is no address gets no mail
+    for bad in ["yara", "yara@example.com\r\nBcc: eve@example.org", ""] {
+        let (page, link) = ask_link(&s, bad, "").await;
+        assert!(page.contains("This is not an e-mail address"), "{page}");
+        assert!(link.is_none());
+    }
+
+    // a person of a team: the mail goes to their address, in lower case, and its link lets them in
+    frame::person_email(&s.db, "yara", "yara@example.com")
+        .await
+        .unwrap();
+    let (page, link) = ask_link(&s, " Yara@Example.com ", "").await;
+    assert!(page.contains("Look at your mail"), "{page}");
+    assert!(page.contains("yara@example.com"), "{page}");
+    let link = link.expect("a mail");
+    {
+        let mails = s.mail.lock().unwrap();
+        let m = mails.last().unwrap();
+        assert_eq!(m.to, "yara@example.com");
+        assert_eq!(m.subject, "Your sign-in link for Dolton");
+        assert!(m.text.contains("15 minutes"), "{}", m.text);
+    }
+    assert!(link.starts_with("/signin/email/callback?t="), "{link}");
+    let r = s.http.get(format!("{}{link}", s.gw)).send().await.unwrap();
+    assert_eq!(r.status(), 303);
+    assert_eq!(r.headers()["cache-control"], "no-store");
+    let enter = r.headers()["location"].to_str().unwrap().to_string();
+    assert!(enter.starts_with("/enter?code="), "{enter}");
+    let r = s.http.get(format!("{}{enter}", s.gw)).send().await.unwrap();
+    assert_eq!(r.status(), 303);
+    let session = r.headers()["set-cookie"].to_str().unwrap();
+    assert!(session.contains("HttpOnly"), "{session}");
+
+    // a link that the door did not sign, and a link with a changed address, let nobody in
+    let token = link.split("t=").nth(1).unwrap();
+    let (body, tag) = token.split_once('.').unwrap();
+    for bad in [
+        format!("{body}x.{tag}"),
+        format!("{body}."),
+        "x".to_string(),
+        String::new(),
+    ] {
+        let r = s
+            .http
+            .get(format!("{}/signin/email/callback?t={bad}", s.gw))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+        let page = r.text().await.unwrap();
+        assert!(page.contains("This link is too old"), "{page}");
+    }
+
+    // the Dolton app asked: the link opens the app, not the browser's session
+    let (_, link) = ask_link(&s, "yara@example.com", "?app=1").await;
+    let r = s
+        .http
+        .get(format!("{}{}", s.gw, link.unwrap()))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let page = r.text().await.unwrap();
+    assert!(page.contains("dolton://enter?code="), "{page}");
+
+    // the fourth link for one address in 15 minutes is not sent
+    let (_, link) = ask_link(&s, "yara@example.com", "").await;
+    assert!(link.is_some());
+    let (page, link) = ask_link(&s, "yara@example.com", "").await;
+    assert!(page.contains("Too many links"), "{page}");
+    assert!(link.is_none());
+
+    // the address of the form is a page of its own only as a POST
+    let r = s
+        .http
+        .get(format!("{}/signin/email", s.gw))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.status().as_u16(), &r.headers()["location"]),
+        (303, &"/signin".parse().unwrap())
+    );
+}
+
+#[tokio::test]
+async fn a_new_person_signs_up_with_a_link_and_gets_a_spare_team() {
+    let Some(s) = setup().await else { return };
+    // no spare team: the new person is on the list, with the way that they came
+    let (_, link) = ask_link(&s, "mara.lind@example.com", "").await;
+    let link = link.unwrap();
+    let r = s.http.get(format!("{}{link}", s.gw)).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let page = r.text().await.unwrap();
+    assert!(page.contains("You are on the list"), "{page}");
+    let asked = frame::requests_list(&s.db).await.unwrap();
+    assert_eq!(asked[0]["email"], "mara.lind@example.com");
+    assert_eq!(asked[0]["provider"], "email");
+
+    // a spare team is ready: the same link opens it, and the person is its owner
+    frame::spare_add(&s.db, "spare-1", "http://127.0.0.1:9")
+        .await
+        .unwrap();
+    let r = s.http.get(format!("{}{link}", s.gw)).send().await.unwrap();
+    assert_eq!(r.status(), 303);
+    assert!(r.headers()["location"]
+        .to_str()
+        .unwrap()
+        .starts_with("/enter?code="));
+    assert_eq!(frame::spares_left(&s.db).await.unwrap(), 0);
+    assert!(frame::is_owner(&s.db, "spare-1", "owner-spare-1")
+        .await
+        .unwrap());
+    assert_eq!(
+        frame::team_name(&s.db, "spare-1").await.unwrap(),
+        "Mara Lind's team"
+    );
+    // the link again (a mail program that opens each link first): the same team, no second one
+    frame::spare_add(&s.db, "spare-2", "http://127.0.0.1:9")
+        .await
+        .unwrap();
+    let r = s.http.get(format!("{}{link}", s.gw)).send().await.unwrap();
+    assert_eq!(r.status(), 303);
+    assert_eq!(frame::spares_left(&s.db).await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_link_in_a_mail_keeps_the_request_of_an_agent() {
+    let Some(s) = setup().await else { return };
+    frame::person_email(&s.db, "yara", "yara@example.com")
+        .await
+        .unwrap();
+    // the page of the choice keeps the request in the form
+    let choose = s
+        .http
+        .get(format!("{}/signin?back=req-7", s.gw))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        choose.contains(r#"action="/signin/email?back=req-7""#),
+        "{choose}"
+    );
+    // the link carries it, so it holds in another browser; `/enter` gets it as its cookie
+    let (_, link) = ask_link(&s, "yara@example.com", "?back=req-7").await;
+    let r = s
+        .http
+        .get(format!("{}{}", s.gw, link.unwrap()))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 303);
+    let back = r.headers()["set-cookie"].to_str().unwrap();
+    assert!(
+        back.starts_with("dolton_back=req-7;") && back.contains("Path=/enter"),
+        "{back}"
+    );
+    // a text that is no request is dropped
+    let (_, link) = ask_link(&s, "yara@example.com", "?back=//evil.example/x").await;
+    let r = s
+        .http
+        .get(format!("{}{}", s.gw, link.unwrap()))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 303);
+    assert!(r.headers().get("set-cookie").is_none());
 }
 
 // ------------------------------------------------- sign-in by approval

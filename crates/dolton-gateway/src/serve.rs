@@ -89,7 +89,7 @@ pub struct Gateway {
     pub wake: Arc<Waker>,
     /// The sign-in by approval of an agent's program (`crate::oauth`).
     pub oauth: crate::oauth::OAuth,
-    /// The sign-in of a person with Google or GitHub (`crate::signin`).
+    /// The sign-in of a person by e-mail, with Google or with GitHub (`crate::signin`).
     pub signin: crate::signin::SignIn,
     /// The agents of a shared connection, by team and agent (`crate::shared`).
     groups: Mutex<HashMap<String, (Instant, Vec<shared::Member>)>>,
@@ -117,10 +117,11 @@ impl Gateway {
         rules: Rules,
     ) -> anyhow::Result<Arc<Gateway>> {
         let providers = crate::signin::providers_from_env();
-        Gateway::with_signin(db, signer, public_url, asset_team, rules, providers)
+        let mail = crate::mail::Mailer::from_env(public_url.as_deref())?;
+        Gateway::with_signin(db, signer, public_url, asset_team, rules, providers, mail)
     }
 
-    /// The same, with these sign-in providers (the tests give a fake one).
+    /// The same, with these sign-in providers and this mail (the tests give fake ones).
     pub fn with_signin(
         db: Db,
         signer: Signer,
@@ -128,8 +129,9 @@ impl Gateway {
         asset_team: Option<String>,
         rules: Rules,
         providers: Vec<crate::signin::Provider>,
+        mail: Option<crate::mail::Mailer>,
     ) -> anyhow::Result<Arc<Gateway>> {
-        let signin = crate::signin::SignIn::new(&signer, providers);
+        let signin = crate::signin::SignIn::new(&signer, providers, mail);
         let wake = Arc::new(Waker::new(&signer, rules)?);
         let oauth = crate::oauth::OAuth::new(&signer);
         // no total timeout: an event stream stays open as long as its page;
