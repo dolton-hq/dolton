@@ -407,7 +407,7 @@ version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "blake3",
  "clap",
  "dolton-core",
@@ -432,7 +432,7 @@ dependencies = [
 name = "dolton-core"
 version = "0.4.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "blake3",
  "ring",
  "serde",
@@ -447,7 +447,7 @@ version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "clap",
  "dolton-core",
  "futures-util",
