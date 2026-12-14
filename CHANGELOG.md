@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 0.5.0
 
 - **Install any open-source application by its link.** `dolton install
   https://github.com/<owner>/<name>` runs the application of a repository for the team,
