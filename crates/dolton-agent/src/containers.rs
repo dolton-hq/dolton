@@ -518,7 +518,7 @@ fn round(work: &Value, dir: &Path) -> Vec<Value> {
 /// The runner of a person's computer: a thread of the service of the workspace. It ends
 /// with the service.
 pub fn on_this_computer(h: crate::http::Http) {
-    let dir = h.dir.join(".dolton-agent").join("runner");
+    let dir = h.dir.join(crate::installs::FETCHED);
     std::thread::spawn(move || loop {
         let work = crate::installs::work(&h);
         for result in round(&work, &dir) {

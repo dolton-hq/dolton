@@ -105,7 +105,8 @@ pub fn store(dir: &Path) -> Option<PathBuf> {
 /// True for a file of `.dolton-agent` that says how the service runs now, not what the
 /// team knows.
 fn of_the_run(name: &str) -> bool {
-    name == "copies" || name.starts_with("service.") || name.ends_with(".log")
+    // (`runner`: the repositories that an install fetched, which GitHub has)
+    name == "copies" || name == "runner" || name.starts_with("service.") || name.ends_with(".log")
 }
 
 /// Copy `from` to `to`: the files and the folders. A link is copied as a link: what it

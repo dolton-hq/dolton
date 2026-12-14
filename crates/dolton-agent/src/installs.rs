@@ -30,6 +30,10 @@ use std::time::{Duration, Instant};
 /// Where a workspace keeps its installs: one folder for each, by its name.
 pub const DIR: &str = ".dolton-agent/installed";
 
+/// Where the repositories are that an install fetched: the folder of the runner of a
+/// person's computer. It is no part of the daily copy of the workspace.
+pub const FETCHED: &str = ".dolton-agent/runner";
+
 /// The states of an install, in the order of a good run.
 const WAITS: &str = "waits";
 const WANTED: &str = "wanted";
@@ -743,6 +747,7 @@ pub fn result(h: &Http, result: &Value) {
         if removed && kept.data_too {
             // the data went: the secrets that opened them have no use any more
             let _ = std::fs::remove_dir_all(folder(h, &name));
+            let _ = std::fs::remove_dir_all(h.dir.join(FETCHED).join(&name));
         } else if removed {
             // the data stay: so do the secrets, for the same install later
             kept.state.clear();

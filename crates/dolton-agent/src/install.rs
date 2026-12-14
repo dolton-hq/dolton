@@ -210,7 +210,8 @@ fn find(source: &str, dir: &Path, name: &str) -> Result<Found> {
         });
     }
     println!("The store has no recipe for {source}. Dolton reads the repository.");
-    let to = dir.join(crate::installs::DIR).join(name).join("repo");
+    // (beside the work of the runner, and not in the daily copy of the workspace)
+    let to = dir.join(crate::installs::FETCHED).join(name).join("repo");
     crate::containers::fetch(source, &to)?;
     let own = to.join(crate::recipe::FILE);
     if own.is_file() {
