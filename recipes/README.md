@@ -11,6 +11,12 @@ there is one. For another repository, the coding agent of the computer writes th
 
 | Application | Repository | People | Agents |
 | --- | --- | --- | --- |
+| Firecrawl | [firecrawl/firecrawl](https://github.com/firecrawl/firecrawl) | One user for the team | 3 tools through its API |
+| Open WebUI | [open-webui/open-webui](https://github.com/open-webui/open-webui) | Each person is themself | 3 tools, after an owner sets its token |
+| AnythingLLM | [Mintplex-Labs/anything-llm](https://github.com/Mintplex-Labs/anything-llm) | One user for the team | 3 tools, after an owner sets its token |
+| LibreChat | [LibreChat-AI/LibreChat](https://github.com/LibreChat-AI/LibreChat) | Its own sign-in | 3 tools, after an owner sets its token |
+| SiYuan | [siyuan-note/siyuan](https://github.com/siyuan-note/siyuan) | One user for the team | Its own MCP tools |
+| Langfuse | [langfuse/langfuse](https://github.com/langfuse/langfuse) | Its own sign-in | 3 tools through its API |
 | OpenSEO | [every-app/open-seo](https://github.com/every-app/open-seo) | One user for the team | Its own MCP tools |
 | linkding | [sissbruecker/linkding](https://github.com/sissbruecker/linkding) | Each person is themself | 3 tools through its API |
 | Miniflux | [miniflux/v2](https://github.com/miniflux/v2) | Each person is themself | 3 tools through its API |

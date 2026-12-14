@@ -1,0 +1,156 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/langfuse/langfuse",
+  "title": "Langfuse",
+  "about": "Open source LLM engineering platform for tracing, evaluating, prompt management and debugging of AI applications.",
+  "licence": "MIT (ee/ folder under the Langfuse enterprise licence)",
+  "image": "docker.langfuse.com/langfuse/langfuse:4",
+  "port": 3000,
+  "settings": {
+    "CLICKHOUSE_CLUSTER_ENABLED": "false",
+    "CLICKHOUSE_MIGRATION_URL": "clickhouse://clickhouse:9000",
+    "CLICKHOUSE_PASSWORD": "{secret:clickhouse}",
+    "CLICKHOUSE_URL": "http://clickhouse:8123",
+    "CLICKHOUSE_USER": "clickhouse",
+    "DATABASE_URL": "postgresql://postgres:{secret:db}@db:5432/postgres",
+    "HOSTNAME": "0.0.0.0",
+    "LANGFUSE_INIT_ORG_ID": "team",
+    "LANGFUSE_INIT_ORG_NAME": "Team",
+    "LANGFUSE_INIT_PROJECT_ID": "default",
+    "LANGFUSE_INIT_PROJECT_NAME": "Default",
+    "LANGFUSE_INIT_PROJECT_PUBLIC_KEY": "pk-lf-{secret:lfpublic}",
+    "LANGFUSE_INIT_PROJECT_SECRET_KEY": "sk-lf-{secret:lfsecret}",
+    "LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID": "minio",
+    "LANGFUSE_S3_EVENT_UPLOAD_BUCKET": "langfuse",
+    "LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT": "http://minio:9000",
+    "LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE": "true",
+    "LANGFUSE_S3_EVENT_UPLOAD_PREFIX": "events/",
+    "LANGFUSE_S3_EVENT_UPLOAD_REGION": "auto",
+    "LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY": "{secret:minio}",
+    "LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID": "minio",
+    "LANGFUSE_S3_MEDIA_UPLOAD_BUCKET": "langfuse",
+    "LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT": "http://minio:9000",
+    "LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE": "true",
+    "LANGFUSE_S3_MEDIA_UPLOAD_PREFIX": "media/",
+    "LANGFUSE_S3_MEDIA_UPLOAD_REGION": "auto",
+    "LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY": "{secret:minio}",
+    "LANGFUSE_TRUSTED_PROXY_COUNT": "1",
+    "NEXTAUTH_SECRET": "{secret:nextauth}",
+    "NEXTAUTH_URL": "{address}",
+    "REDIS_AUTH": "{secret:redis}",
+    "REDIS_HOST": "redis",
+    "REDIS_PORT": "6379",
+    "SALT": "{secret:salt}",
+    "TELEMETRY_ENABLED": "false"
+  },
+  "keys": [
+    {
+      "name": "SMTP_CONNECTION_URL",
+      "what": "SMTP connection URL of a mail service (e.g. smtp://user:pass@host:587) so Langfuse can send invitations and password resets; get it from your mail provider.",
+      "needed": false
+    },
+    {
+      "name": "EMAIL_FROM_ADDRESS",
+      "what": "Sender address for Langfuse emails, used with SMTP_CONNECTION_URL.",
+      "needed": false
+    }
+  ],
+  "health": "/api/public/health",
+  "start_seconds": 240,
+  "people": "own",
+  "api": {
+    "about": "Langfuse public REST API under /api/public (OpenAPI spec at /generated/api/openapi.yml in the repo; docs at /api/public reference). Auth: HTTP Basic with the project public key as user and secret key as password; it acts on the 'Default' project. Main paths: GET /api/public/traces (list, ?limit=&page=&name=&userId=), GET /api/public/traces/{id}; GET /api/public/v2/observations or /api/public/observations; GET /api/public/sessions; POST /api/public/ingestion (body {\"batch\":[{\"id\":\"<uuid>\",\"type\":\"trace-create\",\"timestamp\":\"<ISO>\",\"body\":{\"id\":\"<traceId>\",\"name\":\"...\"}}]}); GET/POST /api/public/v2/prompts (POST body {\"name\",\"type\":\"text\"|\"chat\",\"prompt\",\"labels\":[\"production\"]}), GET /api/public/v2/prompts/{name}; GET/POST /api/public/scores (POST body {\"traceId\",\"name\",\"value\"}); GET/POST /api/public/v2/datasets, POST /api/public/dataset-items; GET /api/public/projects returns the project of the key. Lists return {data:[...],meta:{page,limit,totalItems,totalPages}}. An MCP server (prompts and more) is at /api/public/mcp with the same Basic auth.",
+    "try": "/api/public/projects",
+    "auth": "Basic pk-lf-{secret:lfpublic}:sk-lf-{secret:lfsecret}"
+  },
+  "with": [
+    {
+      "name": "worker",
+      "image": "docker.langfuse.com/langfuse/langfuse-worker:4",
+      "settings": {
+        "CLICKHOUSE_CLUSTER_ENABLED": "false",
+        "CLICKHOUSE_MIGRATION_URL": "clickhouse://clickhouse:9000",
+        "CLICKHOUSE_PASSWORD": "{secret:clickhouse}",
+        "CLICKHOUSE_URL": "http://clickhouse:8123",
+        "CLICKHOUSE_USER": "clickhouse",
+        "DATABASE_URL": "postgresql://postgres:{secret:db}@db:5432/postgres",
+        "LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID": "minio",
+        "LANGFUSE_S3_EVENT_UPLOAD_BUCKET": "langfuse",
+        "LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT": "http://minio:9000",
+        "LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE": "true",
+        "LANGFUSE_S3_EVENT_UPLOAD_PREFIX": "events/",
+        "LANGFUSE_S3_EVENT_UPLOAD_REGION": "auto",
+        "LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY": "{secret:minio}",
+        "LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID": "minio",
+        "LANGFUSE_S3_MEDIA_UPLOAD_BUCKET": "langfuse",
+        "LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT": "http://minio:9000",
+        "LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE": "true",
+        "LANGFUSE_S3_MEDIA_UPLOAD_PREFIX": "media/",
+        "LANGFUSE_S3_MEDIA_UPLOAD_REGION": "auto",
+        "LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY": "{secret:minio}",
+        "NEXTAUTH_URL": "{address}",
+        "REDIS_AUTH": "{secret:redis}",
+        "REDIS_HOST": "redis",
+        "REDIS_PORT": "6379",
+        "SALT": "{secret:salt}",
+        "TELEMETRY_ENABLED": "false"
+      }
+    },
+    {
+      "name": "db",
+      "image": "docker.io/postgres:17",
+      "settings": {
+        "PGTZ": "UTC",
+        "POSTGRES_DB": "postgres",
+        "POSTGRES_PASSWORD": "{secret:db}",
+        "POSTGRES_USER": "postgres",
+        "TZ": "UTC"
+      },
+      "data": [
+        "/var/lib/postgresql/data"
+      ]
+    },
+    {
+      "name": "clickhouse",
+      "image": "docker.io/clickhouse/clickhouse-server:26.3.62.3",
+      "settings": {
+        "CLICKHOUSE_DB": "default",
+        "CLICKHOUSE_PASSWORD": "{secret:clickhouse}",
+        "CLICKHOUSE_USER": "clickhouse"
+      },
+      "data": [
+        "/var/lib/clickhouse",
+        "/var/log/clickhouse-server"
+      ]
+    },
+    {
+      "name": "redis",
+      "image": "docker.io/redis:7",
+      "data": [
+        "/data"
+      ],
+      "command": [
+        "--requirepass",
+        "{secret:redis}",
+        "--maxmemory-policy",
+        "noeviction"
+      ]
+    },
+    {
+      "name": "minio",
+      "image": "cgr.dev/chainguard/minio",
+      "settings": {
+        "MINIO_ROOT_PASSWORD": "{secret:minio}",
+        "MINIO_ROOT_USER": "minio"
+      },
+      "data": [
+        "/data"
+      ],
+      "command": [
+        "sh",
+        "-c",
+        "mkdir -p /data/langfuse && minio server --address :9000 --console-address :9001 /data"
+      ]
+    }
+  ]
+}

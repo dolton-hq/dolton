@@ -1,0 +1,87 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/librechat-ai/librechat",
+  "title": "LibreChat",
+  "about": "A self-hosted chat interface for many AI models, with agents, MCP tools, file uploads and conversation search.",
+  "licence": "MIT",
+  "image": "registry.librechat.ai/librechat-ai/librechat-dev:latest",
+  "port": 3080,
+  "data": [
+    "/app/data",
+    "/app/uploads",
+    "/app/client/public/images"
+  ],
+  "settings": {
+    "ALLOW_EMAIL_LOGIN": "true",
+    "ALLOW_REGISTRATION": "true",
+    "DOMAIN_CLIENT": "{address}",
+    "DOMAIN_SERVER": "{address}",
+    "HOST": "0.0.0.0",
+    "JWT_REFRESH_SECRET": "{secret:jwtrefresh}",
+    "JWT_SECRET": "{secret:jwt}",
+    "LIBRECHAT_TEMP_CREDENTIALS_PATH": "/app/data/.env.temp",
+    "MEILI_HOST": "http://meilisearch:7700",
+    "MEILI_MASTER_KEY": "{secret:meili}",
+    "MEILI_NO_ANALYTICS": "true",
+    "MONGO_URI": "mongodb://mongodb:27017/LibreChat",
+    "NO_INDEX": "true",
+    "PORT": "3080",
+    "SEARCH": "true",
+    "TRUST_PROXY": "1"
+  },
+  "keys": [
+    {
+      "name": "OPENAI_API_KEY",
+      "what": "Key for OpenAI models, from platform.openai.com; leave as user_provided to let each person enter their own in the page.",
+      "needed": false
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "what": "Key for Anthropic Claude models, from console.anthropic.com; leave as user_provided to let each person enter their own in the page.",
+      "needed": false
+    },
+    {
+      "name": "GOOGLE_KEY",
+      "what": "Key for Google Gemini models, from aistudio.google.com; leave as user_provided to let each person enter their own in the page.",
+      "needed": false
+    },
+    {
+      "name": "LIBRECHAT_API_KEY",
+      "what": "A LibreChat API key that a person makes in the page under Settings > API Keys, used to call agents through the OpenAI-compatible API.",
+      "needed": false,
+      "api": true
+    }
+  ],
+  "health": "/health",
+  "start_seconds": 120,
+  "people": "own",
+  "api": {
+    "about": "OpenAI-compatible API for LibreChat agents under /api/agents/v1, authenticated with a LibreChat API key (Authorization: Bearer). GET /api/agents/v1/models lists the agents the key's user can use (each agent id is a model). GET /api/agents/v1/models/{agent_id} gives one agent's details. POST /api/agents/v1/chat/completions runs an agent: JSON body {\"model\": \"<agent_id>\", \"messages\": [{\"role\": \"user\", \"content\": \"Hello\"}], \"stream\": false, \"conversation_id\": \"optional\", \"parent_message_id\": \"optional\"}; the answer is a standard OpenAI chat.completion (or SSE chunks when stream is true). POST /api/agents/v1/responses offers the Open Responses format. POST /api/agents/v1/events delivers an event to an agent durably and GET /api/agents/v1/events/{id} reads its status. Agents must exist and be shared with the key's user; remote agent access must be allowed for that user's role.",
+    "try": "/api/agents/v1/models",
+    "auth": "Bearer {key:LIBRECHAT_API_KEY}"
+  },
+  "with": [
+    {
+      "name": "mongodb",
+      "image": "docker.io/library/mongo:8.0.20",
+      "data": [
+        "/data/db"
+      ],
+      "command": [
+        "mongod",
+        "--noauth"
+      ]
+    },
+    {
+      "name": "meilisearch",
+      "image": "docker.io/getmeili/meilisearch:v1.35.1",
+      "settings": {
+        "MEILI_MASTER_KEY": "{secret:meili}",
+        "MEILI_NO_ANALYTICS": "true"
+      },
+      "data": [
+        "/meili_data"
+      ]
+    }
+  ]
+}

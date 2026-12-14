@@ -41,12 +41,36 @@ const HELD: &[(&str, &str)] = &[
         include_str!("../../../recipes/every-app/open-seo.json"),
     ),
     (
+        "firecrawl/firecrawl",
+        include_str!("../../../recipes/firecrawl/firecrawl.json"),
+    ),
+    (
+        "langfuse/langfuse",
+        include_str!("../../../recipes/langfuse/langfuse.json"),
+    ),
+    (
+        "librechat-ai/librechat",
+        include_str!("../../../recipes/librechat-ai/librechat.json"),
+    ),
+    (
         "miniflux/v2",
         include_str!("../../../recipes/miniflux/v2.json"),
     ),
     (
+        "mintplex-labs/anything-llm",
+        include_str!("../../../recipes/mintplex-labs/anything-llm.json"),
+    ),
+    (
+        "open-webui/open-webui",
+        include_str!("../../../recipes/open-webui/open-webui.json"),
+    ),
+    (
         "sissbruecker/linkding",
         include_str!("../../../recipes/sissbruecker/linkding.json"),
+    ),
+    (
+        "siyuan-note/siyuan",
+        include_str!("../../../recipes/siyuan-note/siyuan.json"),
     ),
     (
         "tiddlywiki/tiddlywiki5",

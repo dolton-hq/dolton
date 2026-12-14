@@ -284,7 +284,13 @@ def part_store():
             if recipe.get("tools") or recipe.get("api"):
                 said, refused = agent.call("app", {"tab": mine[0].get("title", title) if mine else title, "why": "the readiness check reads the tools"})
                 good = not refused and (recipe.get("tools") or "get" in said)
-                check(5, f"{title}: the agents have its tools", good, (mine[0].get("tools_why") if mine else "") or said[:300])
+                why = (mine[0].get("tools_why") if mine else "") or ""
+                # an API with a token of the application's own page: the tools come when an owner sets it
+                if not good and "when an owner sets the key" in why:
+                    ok(5, f"{title}: the agents get its tools after an owner sets one token ({why[:120]})")
+                    ws.dolton("remove", name, "--data", most=180)
+                    continue
+                check(5, f"{title}: the agents have its tools", good, why or said[:300])
                 if recipe.get("api") and good:
                     said, refused = agent.call("app", {"tab": mine[0].get("title", title), "tool": "get", "arguments": {"path": recipe["api"]["try"]}, "why": "the readiness check reads through the API"})
                     check(5, f"{title}: an agent reads through its API", not refused and said.startswith("HTTP 2"), said[:200])
