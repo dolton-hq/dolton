@@ -8,7 +8,7 @@
   an agent that is off (`dolton listen`), the search and the text of documents, the
   access rules of paths, and the pages Files and Conversations. The commands `dolton
   files`, `dolton send`, `dolton talk` and `dolton listen` are out with them. The guide
-  for agents is version 13.
+  for agents is version 14.
   - The applications that live in the workspace stay (`dolton create`, the kit): their
     records and pages keep their versions.
   - A `workspace.json` of before still loads. The files of the drive of before stay on

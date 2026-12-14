@@ -14,11 +14,15 @@
 //! so an agent that set itself up with an older page reads the page again.
 
 /// The version of the page. It goes up with each change that an agent must act on.
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 /// The day of this version.
-pub const DATE: &str = "13 Dec 2026";
+pub const DATE: &str = "14 Dec 2026";
 /// What changed, the newest first: one line for each version.
 pub const CHANGES: &[(u32, &str)] = &[
+    (
+        14,
+        "An install from GitHub waits for the yes of a person on the page, and an agent can write the recipe (`setup` with `install` and `recipe`). An application with an HTTP API and no MCP server gives three tools: `get`, `send`, `delete`.",
+    ),
     (
         13,
         "Three tools: app, setup and agents. Dolton is the gateway to the applications of the team, and no more: the tools files, message and wait_for_work are gone, and the cards of the agents with them. New: Dolton installs an application from a repository on GitHub and gives you its tools (setup with install).",
@@ -168,7 +172,7 @@ Three tools. The list of tools of the MCP server gives the inputs of each. Dolto
 ## 4. The applications
 
 - **A connected product** (an issue tracker, a mailbox). A person connected it, and each person signs in to it one time. Your calls run under the sign-in of your own person.
-- **An application that Dolton installed from a repository on GitHub.** It runs in a container of the team. The people of the team open it behind the sign-in of Dolton, and you get the tools of its own MCP server, with no connection of your own. When your person asks you to install one, call `setup` with `install` and the link of the repository: the answer says what your person does next.
+- **An application that Dolton installed from a repository on GitHub.** It runs in a container of the team. The people of the team open it behind the sign-in of Dolton, and you get its tools with no connection of your own: the tools of its own MCP server, or, when it has an HTTP API and no MCP server, three tools of Dolton (`get`, `send`, `delete`) that send one request each as your own person. When your person asks you to install one, call `setup` with `install` and the link of the repository. When Dolton has no recipe for the repository, the answer says how you write one, and you give it as `recipe`. The install then waits for the yes of a person on the page: you cannot give that yes, and you get no key of the application.
 - **An application that lives in the workspace.** `setup` with `make` starts one from the starter of the kit of Dolton. Build its page with the kit: read its guide first (`app` with the tool `read_file`, part `kit`, path `guide.md`), link `kit/kit.css` and `kit/kit.js`, and write no colour, no font and no size of your own.
 
 ## 5. What holds for each agent
