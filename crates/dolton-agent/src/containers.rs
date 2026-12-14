@@ -84,6 +84,81 @@ pub struct Plan {
     pub containers: Vec<One>,
 }
 
+/// A word that goes to the command line of Docker as it is: it starts with a letter or
+/// a digit (never with `-`, which would be an option), and it holds no space.
+fn plain(word: &str, more: &str) -> bool {
+    word.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+        && word.len() <= 300
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || more.contains(c))
+}
+
+/// A path inside a repository: no `..`, and not from the top of the disk.
+fn inside_repo(path: &str) -> bool {
+    path == "."
+        || (plain(path, "._-/") && !path.split('/').any(|part| part == ".." || part.is_empty()))
+}
+
+impl Plan {
+    /// The runner holds the right to start any container, so it takes a plan only in the
+    /// form that it knows: names of Dolton, an image by its name, folders of the
+    /// container, a repository on GitHub. No word of a plan is an option of Docker.
+    fn check(&self) -> Result<()> {
+        if !dolton_core::is_app_name(&self.name) {
+            bail!("{:?} is no name of an application", self.name);
+        }
+        let main = container(&self.name);
+        if !(self.join.is_empty() || plain(&self.join, "._-")) {
+            bail!("{:?} is no name of a container", self.join);
+        }
+        if self.containers.is_empty() || self.containers.len() > 8 {
+            bail!("a plan has one to eight containers");
+        }
+        for one in &self.containers {
+            let ours = one.cname == main
+                || one
+                    .cname
+                    .strip_prefix(&format!("{main}-"))
+                    .is_some_and(dolton_core::is_app_name);
+            if !ours || !dolton_core::is_app_name(&one.alias) {
+                bail!("{:?} is no container of {}", one.cname, self.name);
+            }
+            if !(plain(&one.image, "._-/:@") || (one.image.is_empty() && self.build.is_some())) {
+                bail!("{:?} is no name of an image", one.image);
+            }
+            if one
+                .data
+                .iter()
+                .any(|d| !d.starts_with('/') || !plain(&d[1..], "._-/") || d.contains(".."))
+            {
+                bail!(
+                    "the data folders of {} are whole paths of the container",
+                    one.cname
+                );
+            }
+            if one.env.keys().any(|k| !plain(k, "_") || k.contains('='))
+                || one.env.values().any(|v| v.contains(['\n', '\r']))
+            {
+                bail!("a setting of {} is no setting of one line", one.cname);
+            }
+        }
+        if let Some(b) = &self.build {
+            let repo = b.source.strip_prefix("github.com/").unwrap_or("");
+            let parts: Vec<&str> = repo.split('/').collect();
+            if parts.len() != 2 || !parts.iter().all(|p| plain(p, "._-")) {
+                bail!("{:?} is no repository on GitHub", b.source);
+            }
+            if !inside_repo(&b.dockerfile) || !inside_repo(&b.context) || b.dockerfile == "." {
+                bail!("the build names paths inside the repository only");
+            }
+        }
+        Ok(())
+    }
+}
+
 /// One run of Docker: its output, or its error in the words of Docker.
 fn docker(args: &[&str]) -> Result<String> {
     let out = Command::new("docker")
@@ -311,6 +386,7 @@ fn joined(plan: &Plan) -> Result<()> {
 /// The containers of the plan run. Containers that run this plan already are left as
 /// they are: a second call costs nothing.
 pub fn apply(plan: &Plan, work: &Path) -> Result<()> {
+    plan.check()?;
     let net = container(&plan.name);
     let same = plan.containers.iter().all(|one| {
         runs(&one.cname)
@@ -411,11 +487,11 @@ fn round(work: &Value, dir: &Path) -> Vec<Value> {
         if !dolton_core::is_app_name(&name) {
             continue;
         }
-        let done = remove(
-            &name,
-            r["join"].as_str().unwrap_or(""),
-            r["data"].as_bool().unwrap_or(false),
-        );
+        let join = r["join"].as_str().unwrap_or("");
+        if !(join.is_empty() || plain(join, "._-")) {
+            continue;
+        }
+        let done = remove(&name, join, r["data"].as_bool().unwrap_or(false));
         out.push(match done {
             Ok(()) => json!({"name": name, "removed": true}),
             Err(e) => json!({"name": name, "removed": false, "why": format!("{e:#}")}),
@@ -505,6 +581,93 @@ mod tests {
         );
         assert_ne!(volume_of("x", "/a.b"), volume_of("x", "/a/b"));
         assert_ne!(volume_of("x", "/data"), volume_of("y", "/data"));
+    }
+
+    #[test]
+    fn the_runner_takes_a_plan_in_the_form_that_it_knows_only() {
+        let good = || Plan {
+            name: "notes".into(),
+            source: "github.com/acme/notes".into(),
+            mark: "m".into(),
+            join: "0a1b2c3d4e5f".into(),
+            build: Some(Built {
+                source: "github.com/acme/notes".into(),
+                dockerfile: "deploy/Dockerfile".into(),
+                context: ".".into(),
+                ..Default::default()
+            }),
+            containers: vec![
+                One {
+                    cname: "dolton-notes-db".into(),
+                    alias: "db".into(),
+                    image: "postgres:17".into(),
+                    data: vec!["/var/lib/postgresql/data".into()],
+                    ..Default::default()
+                },
+                One {
+                    cname: "dolton-notes".into(),
+                    alias: "app".into(),
+                    env: BTreeMap::from([("PORT".to_string(), "8000".to_string())]),
+                    publish: Some((40000, 8000)),
+                    ..Default::default()
+                },
+            ],
+        };
+        good().check().unwrap();
+        let bad = |change: &dyn Fn(&mut Plan), what: &str| {
+            let mut p = good();
+            change(&mut p);
+            assert!(p.check().is_err(), "{what}");
+        };
+        // no word of a plan is an option of Docker
+        bad(
+            &|p| p.containers[0].image = "--privileged".into(),
+            "an image that is an option",
+        );
+        bad(
+            &|p| p.containers[0].image = "postgres:17 --privileged".into(),
+            "an image with a space",
+        );
+        bad(
+            &|p| p.containers[1].cname = "host".into(),
+            "a container that is not Dolton's",
+        );
+        bad(
+            &|p| p.containers[0].cname = "dolton-other".into(),
+            "a container of another application",
+        );
+        bad(
+            &|p| p.containers[0].data = vec!["/var/run/docker.sock:/x".into()],
+            "a folder of the computer",
+        );
+        bad(
+            &|p| p.containers[0].data = vec!["-v".into()],
+            "a folder that is an option",
+        );
+        bad(
+            &|p| p.join = "--network=host".into(),
+            "a join that is an option",
+        );
+        bad(&|p| p.name = "../x".into(), "a name with a path");
+        bad(
+            &|p| p.build.as_mut().unwrap().dockerfile = "../../etc/passwd".into(),
+            "a Dockerfile outside the repository",
+        );
+        bad(
+            &|p| p.build.as_mut().unwrap().context = "/".into(),
+            "a build folder from the top of the disk",
+        );
+        bad(
+            &|p| p.build.as_mut().unwrap().source = "github.com/acme/notes --upload-pack=x".into(),
+            "a repository with an option",
+        );
+        bad(
+            &|p| {
+                p.containers[1].env.insert("A\nB".into(), "1".into());
+            },
+            "a setting of two lines",
+        );
+        bad(&|p| p.containers.clear(), "no container");
     }
 
     #[test]
