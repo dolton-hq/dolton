@@ -377,8 +377,19 @@ pub fn by_link(
 fn report(on: &Value, url: &str, c: &Checked, took: Duration) {
     let word = |k: &str| on[k].as_str().unwrap_or("");
     println!();
+    let parts = match (
+        on["seconds"]["dolton"].as_f64(),
+        on["seconds"]["application"].as_f64(),
+    ) {
+        (Some(d), Some(a)) => format!(
+            " Its own first start took {} of them, and Dolton with the image {}.",
+            a.round(),
+            d.round()
+        ),
+        _ => String::new(),
+    };
     println!(
-        "{} is in your workspace, after {} seconds.",
+        "{} is in your workspace, after {} seconds.{parts}",
         word("title"),
         took.as_secs()
     );

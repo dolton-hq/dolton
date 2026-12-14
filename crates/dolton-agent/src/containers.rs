@@ -369,10 +369,22 @@ pub fn remove(name: &str, join: &str, data: bool) -> Result<()> {
 }
 
 /// Why the main container of an application does not run, with the last lines of its
-/// log. None: it runs.
+/// log. None: it runs. A container that Docker starts again and again does not run: it
+/// stopped each time.
 fn stopped(name: &str) -> Option<String> {
     let cname = container(name);
-    (!runs(&cname)).then(|| {
+    let state = docker(&[
+        "inspect",
+        "-f",
+        "{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}",
+        &cname,
+    ])
+    .unwrap_or_default();
+    let mut parts = state.split_whitespace();
+    let running = parts.next() == Some("true");
+    let restarting = parts.next() == Some("true");
+    let restarts: u32 = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    (!running || (restarting && restarts >= 2) || restarts >= 4).then(|| {
         format!(
             "The application stopped at its start. The last lines of its log:\n{}",
             logs_of(&cname)

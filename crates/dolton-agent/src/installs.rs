@@ -78,6 +78,15 @@ struct Kept {
     data_too: bool,
     /// The service asks the runner for the last lines of the log of the application, and
     /// what the runner gave.
+    /// When a person said yes, when the runner had the containers up, and when the
+    /// application answered (milliseconds since 1970): the time that Dolton took, and
+    /// the time of the application's own start.
+    #[serde(default)]
+    t_yes: u64,
+    #[serde(default)]
+    t_ran: u64,
+    #[serde(default)]
+    t_on: u64,
     /// Why the agents did not get the HTTP API of the application. Empty: they got it,
     /// or the recipe names none.
     #[serde(default)]
@@ -220,6 +229,12 @@ fn inside(name: &str, kept: &Kept, r: &Recipe) -> String {
     } else {
         format!("http://127.0.0.1:{}", kept.port)
     }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 fn random(bytes: usize) -> String {
@@ -389,6 +404,12 @@ fn shown(h: &Http, name: &str, kept: &Kept, r: &Recipe) -> Value {
         "tools_why": kept.api_why, "api": r.api.is_some(), "health": r.health,
         "address": crate::door::address_for(&base(h), name),
         "id": tab,
+        // the seconds from the yes to the containers (Dolton and the image), and from
+        // there to the first answer (the application's own start)
+        "seconds": (kept.t_yes > 0 && kept.t_ran >= kept.t_yes && kept.t_on >= kept.t_ran).then(|| json!({
+            "dolton": (kept.t_ran - kept.t_yes) as f64 / 1000.0,
+            "application": (kept.t_on - kept.t_ran) as f64 / 1000.0,
+        })),
     })
 }
 
@@ -595,6 +616,7 @@ pub fn yes(h: &Http, name: &str, by: &str) -> Result<Value> {
     kept.state = WANTED.into();
     kept.why.clear();
     kept.yes_by = by.to_string();
+    (kept.t_yes, kept.t_ran, kept.t_on) = (now_ms(), 0, 0);
     write(h, name, &kept)?;
     Ok(shown(h, name, &kept, &r))
 }
@@ -717,6 +739,10 @@ pub fn result(h: &Http, result: &Value) {
         let _ = write(h, &name, &kept);
         return;
     }
+    if kept.t_ran == 0 {
+        kept.t_ran = now_ms();
+        let _ = write(h, &name, &kept);
+    }
     drop(guard);
     // the containers run: the service waits for the answer of the application
     if waiting()
@@ -735,7 +761,10 @@ pub fn result(h: &Http, result: &Value) {
             if let Some((mut kept, _)) = read(&h, &name) {
                 if kept.state == STARTING {
                     match done {
-                        Ok(()) => kept.state = ON.into(),
+                        Ok(()) => {
+                            kept.state = ON.into();
+                            kept.t_on = now_ms();
+                        }
                         Err(e) => {
                             kept.state = FAILED.into();
                             kept.why = format!("{e:#}");

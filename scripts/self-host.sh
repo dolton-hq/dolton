@@ -110,7 +110,8 @@ case "$cmd" in
     compose up -d team runner
     if [ -n "$(get_var DOLTON_DOMAIN)" ]; then
       compose --profile https up -d https
-      echo "HTTPS: Caddy asks for the certificate of $(get_var DOLTON_DOMAIN) now. The name must point to this server, and ports 80 and 443 must be open."
+      echo "HTTPS: Caddy asks for the certificate of $(get_var DOLTON_DOMAIN) at the first request. The name must point to this server, and ports 80 and 443 must be open."
+      echo "An installed application answers at <its name>.$(get_var DOLTON_DOMAIN): point *.$(get_var DOLTON_DOMAIN) to this server too."
     fi
     echo "The team \"$(get_var DOLTON_TEAM_NAME)\" runs at $(get_var DOLTON_URL)."
     echo "The one-time link of $(get_var DOLTON_OWNER) (10 minutes):"

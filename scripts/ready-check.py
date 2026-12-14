@@ -26,7 +26,8 @@ last lines are the score for each step and the bars. It needs Docker; `any` need
 Code or Codex, signed in; `team` needs Docker with compose.
 
 The bars (14 Dec 2026):
-  an application of the store is in the workspace in 60 seconds, with its image on the disk
+  for an application of the store, Dolton adds at most 10 seconds to the application's own
+    first start, with its image on the disk (the first start itself is the application's)
   a repository that the store does not hold is in the workspace in 300 seconds (the aim: 120)
   of the repositories of the list, 80 in 100 run behind the door, and 50 in 100 give tools
 """
@@ -45,7 +46,7 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent.parent
 BIN = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", HERE / "target")) / "debug" / "dolton"
 KNOWN = "https://github.com/every-app/open-seo"
-BAR_KNOWN_S = 60
+BAR_KNOWN_S = 10
 BAR_ANY_S = 300
 AIM_ANY_S = 120
 BAR_DOOR = 0.8
@@ -195,8 +196,13 @@ def part_one():
         numbers["known_seconds"] = round(secs)
         numbers["known_image_on_disk"] = had_image
         check(1, f"`dolton install {KNOWN} --yes` ends well", code == 0, out[-500:])
-        check(1, f"an application of the store is in the workspace in {BAR_KNOWN_S} seconds (it took {round(secs)}{'' if had_image else ', with the download of its image'})",
-              secs <= BAR_KNOWN_S or not had_image and code == 0)
+        _, text, _ = http("GET", ws.base + "/api/installs/open-seo")
+        parts = as_json(text).get("seconds") or {}
+        own, app = parts.get("dolton"), parts.get("application")
+        numbers["known_dolton_seconds"], numbers["known_application_seconds"] = own, app
+        check(1, f"for an application of the store, Dolton adds at most {BAR_KNOWN_S} seconds to the application's own first start "
+                 f"(Dolton: {own if own is None else round(own)} s{'' if had_image else ', with the download of its image'}; the first start of the application: {app if app is None else round(app)} s; the whole command: {round(secs)} s)",
+              own is not None and (own <= BAR_KNOWN_S or not had_image))
         check(2, "an application of the store needs no study by an agent", "studies the repository" not in out, out[:300])
         status, body, _ = http("GET", ws.base + "/", headers={"Host": host_of(ws.base, "open-seo")})
         check(3, "its door for people answers at its own host name", status == 200 and "html" in body.lower(), f"{status} {body[:120]}")
@@ -275,7 +281,7 @@ def part_any():
             row = {"link": link, "seconds": round(secs), "study_seconds": int(study.group(1)) if study else None,
                    "installed": code == 0, "door": False, "tools": 0, "people": "", "why": ""}
             _, text, _ = http("GET", ws.base + "/api/installs")
-            mine = [i for i in as_json(text).get("installs", []) if i.get("source") == source]
+            mine = [i for i in as_json(text).get("installs", []) if i.get("source", "").lower() == source.lower()]
             if mine:
                 name = mine[0]["name"]
                 row["people"] = mine[0].get("people", "")
@@ -296,6 +302,12 @@ def part_any():
             print(f"     {link}: {'in the workspace' if row['installed'] else 'NOT installed'} after {row['seconds']} s"
                   f"{' (study ' + str(row['study_seconds']) + ' s)' if row['study_seconds'] is not None else ''}, door {'yes' if row['door'] else 'no'}, "
                   f"tools {row['tools']}, people {row['people'] or '?'}{'. ' + row['why'] if row['why'] else ''}", flush=True)
+            keep = os.environ.get("DOLTON_READY_RECIPES")
+            made = ws.folder / ".dolton-agent" / "installed" / name / "recipe.json"
+            if keep and row["door"] and made.exists():
+                to = pathlib.Path(keep) / source.replace("github.com/", "")
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(made, to.with_suffix(".json"))
             ws.dolton("remove", name, "--data", most=180)
             if os.environ.get("DOLTON_READY_KEEP_IMAGES") != "1":
                 for image in images() - before:
@@ -408,6 +420,10 @@ def part_team():
         # step 1 on a team: the owner tells their agent, and the agent asks
         said, refused = ana_agent.call("setup", {"install": KNOWN})
         check(1, "an agent asks for the application of a repository with one call, and the install waits for an owner", not refused and "waits for the yes of an owner" in said, said[:300])
+        # the same command as on one computer, typed on a laptop for the workspace of the server
+        token = ana_agent.headers.get("authorization", "").replace("Bearer ", "")
+        code, out, _ = run([str(BIN), "install", KNOWN, "--url", team.base + "/mcp"], dict(os.environ, DOLTON_AGENT=token, DOLTON_HOME=str(team.tmp / "home")), 120)
+        check(1, "`dolton install <link> --url <the team>` on a laptop asks the server for the install, and it waits for an owner", code == 0 and "waits for the yes of an owner" in out, out[-300:])
         status, text, _ = http("GET", team.base + "/api/installs", headers=team.person(ben))
         check(4, "each person of the team reads what waits and what will run", status == 200 and KNOWN.replace("https://", "") in text and "waits" in text, text[:200])
         status, text, _ = http("POST", f"{team.base}/api/installs/{name}", {"yes": True}, team.person(ben))
@@ -469,7 +485,34 @@ def part_team():
             time.sleep(2)
         check(4, "after a stop and a start of the server, the second person opens the application again", code == 0 and good, f"{status}: {body[:200]}")
 
-        status, text, _ = http("DELETE", f"{team.base}/api/installs/{name}?data=1", headers=team.person(ana))
+        # with a domain: HTTPS for the team and for the host of each application
+        tls = team.port + 2
+        team.env.update(DOLTON_HTTPS_BIND="127.0.0.1", DOLTON_HTTP_PORT=str(team.port + 1), DOLTON_HTTPS_PORT=str(tls))
+        code, out, _ = team.host("up", "--port", str(team.port), "--domain", "localhost")
+        _, link, _ = team.host("link", "ben")
+        links = re.findall(r"https://localhost/enter\?code=[^ \n]*", link)
+        jar = str(team.tmp / "ben.jar")
+        curl = ["curl", "-sk", "--connect-to", f"::127.0.0.1:{tls}", "-b", jar, "-c", jar, "-H", "Accept: text/html", "-m", "30"]
+        good, last = False, ""
+        if code == 0 and links:
+            for _ in range(60):
+                c, _, _ = run([*curl, "-o", "/dev/null", "-w", "%{http_code}", links[-1]], most=40)
+                if c == 0:
+                    break
+                time.sleep(2)
+            for _ in range(90):
+                _, last, _ = run([*curl, "-L", "-w", "\n%{http_code} %{url_effective}", f"https://{name}.localhost/"], most=60)
+                if last.strip().endswith(f"200 https://{name}.localhost/") and "<html" in last.lower():
+                    good = True
+                    break
+                time.sleep(2)
+        check(4, "with a domain, the second person opens the application over HTTPS at its own host name", good, f"{out[-200:]} {last[-300:]}")
+        _, last, _ = run(["curl", "-sk", "--connect-to", f"::127.0.0.1:{tls}", "-o", "/dev/null", "-w", "%{http_code}", "-m", "20", "https://not-ours.example.com/"], most=30)
+        check(4, "the HTTPS server asks for no certificate for a name that is not the team's", last.strip() != "200", last[-100:])
+        team.base = "https://localhost"
+
+        status, text, _ = (lambda r: (200 if r[0] == 0 and "leaves" in r[1] else 500, r[1], None))(run(
+            ["curl", "-sk", "--connect-to", f"::127.0.0.1:{tls}", "-X", "DELETE", "-H", "Origin: https://localhost", "-H", f"Cookie: {ana}", "-m", "30", f"https://localhost/api/installs/{name}?data=1"], most=40))
         gone = False
         for _ in range(60):
             if not docker("ps", "-aq", "--filter", f"label=dolton.app={name}"):

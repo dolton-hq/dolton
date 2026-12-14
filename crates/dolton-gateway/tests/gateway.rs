@@ -4741,6 +4741,26 @@ async fn a_person_opens_the_host_of_an_application_and_an_agent_does_not() {
     let r = at_app("/api/deals").send().await.unwrap();
     assert_eq!(r.status(), 401);
 
+    // the HTTPS server of a team's server asks which names are the gateway's own, before
+    // it asks for a certificate
+    for (name, code) in [
+        ("localhost", 200),
+        ("crm.localhost", 200),
+        ("example.com", 404),
+        ("crm.example.com", 404),
+        ("a.b.localhost", 404),
+        ("Bad_Name.localhost", 404),
+        ("", 404),
+    ] {
+        let r = s
+            .http
+            .get(format!("{}/_frame/host?domain={name}", s.gw))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), code, "{name}");
+    }
+
     // step 2: the gateway knows the person and gives a code for this application
     let step2 = to_gateway.replace(&format!("http://localhost:{port}"), &s.gw);
     let r = s.http.get(&step2).send().await.unwrap();

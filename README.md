@@ -45,13 +45,23 @@ each agent can reach, and you see the work of all of them on one page.
 2. For a repository with no recipe, your coding agent (Claude Code or Codex) reads the
    repository and writes one. It runs no command.
 3. You see what will run, and you say yes. Nothing of the repository runs before that.
-4. The application runs in a container. It needs Docker on the computer.
-5. You open it at `http://<name>.localhost:<port>`, behind Dolton.
-6. Each agent that is connected to Dolton has its tools. No agent connects again.
-7. On the page of the application you set each agent to Off, Read only, or Read and
-   write.
+4. The application runs in a container (the computer or the server needs Docker), and
+   you open it at a host name of its own, behind the sign-in of Dolton.
+5. Each agent that is connected to Dolton has its tools. No agent connects again. An
+   application with an MCP server gives its own tools. An application with an HTTP API
+   and no MCP server gives three tools through Dolton: read, change and delete, each as
+   a request of the agent's own person.
+6. On the page of the application you set each agent to Off, Read only, or Read and
+   write, and you set the keys that the application needs. No agent reads a key.
 
 `dolton installed` lists these applications, and `dolton remove <name>` takes one out.
+
+For a team on a server you tell your agent "install https://github.com/<owner>/<name> in
+Dolton", or you paste the link on the page Applications, or you type the same command
+on your laptop with the address of the team (`--url https://<your domain>/mcp`, with the
+token of your agent in `DOLTON_AGENT`). The install waits on the page for the yes of an
+owner. Then each person of the
+team opens the application at `<name>.<your domain>`, with no other sign-in.
 
 ## What an agent gets
 
@@ -131,9 +141,10 @@ no domain, leave `--domain` out and put the server in a private network such as
 Tailscale. The full steps, the copies of the data and the upgrade are in the docs:
 [Host for a team](https://www.usedolton.com/docs/team/host-for-a-team/).
 
-A team on a server uses the connected products and the applications that live in the
-workspace. The install of an application by its link works on one computer now, and not
-yet on a server.
+An application that the team installs from a repository answers at
+`<its name>.dolton.example.com`: point `*.dolton.example.com` to the server too. With no
+domain, give the team an address that has names under it for free, such as
+`--url http://<the address of the server>.sslip.io:8090`.
 
 Do you want us to host Dolton for your team? [Tell us](https://github.com/dolton-hq/dolton/discussions/12).
 

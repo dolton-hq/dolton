@@ -301,7 +301,36 @@ async fn open(
 }
 
 pub fn routes() -> Router<Arc<Gateway>> {
-    Router::new().route("/_frame/app", get(open))
+    Router::new()
+        .route("/_frame/app", get(open))
+        .route("/_frame/host", get(host_is_ours))
+}
+
+/// `GET /_frame/host?domain=<host>`: the question of the HTTPS server of a team's server
+/// (Caddy, before it asks for a certificate): is this host name one of this gateway? It
+/// is, when it is the gateway's own host or the host of an application
+/// (`<name>.<the host of the gateway>`). The answer says nothing of which applications
+/// a team has.
+async fn host_is_ours(
+    State(gw): State<Arc<Gateway>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> StatusCode {
+    let host = q
+        .get("domain")
+        .map(|d| d.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let own = gw
+        .public_url()
+        .map(|u| split_port(&netloc(u)).0.to_string())
+        .unwrap_or_else(|| "localhost".into());
+    let app = host
+        .split_once('.')
+        .is_some_and(|(name, rest)| dolton_core::is_app_name(name) && rest == base_of(&own));
+    if !host.is_empty() && (host == own || app) {
+        StatusCode::OK
+    } else {
+        StatusCode::NOT_FOUND
+    }
 }
 
 /// A request at the host of the application `app`.

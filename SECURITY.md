@@ -21,6 +21,21 @@ version (the commit), the steps, and what an attacker gets. Use your own test da
   the computer. It learns the person from Dolton only: Dolton removes the headers for
   that from each request first. On your computer the port of its container is open to
   the programs of that computer, as the workspace itself is.
+- **Only the runner starts a container.** On a team's server it is a container of its
+  own that holds the socket of Docker, which is the right to run any program on that
+  server. Nothing reaches the runner: it asks the service of the team for its work, with
+  a key that only the two have. The service of the team holds no socket, so a fault in
+  one of its routes starts no container. The runner does only what the service planned
+  after the yes of an owner. On your own computer the runner is a part of the workspace's
+  service, which runs as you.
+- **A key of an installed application** (for a paid data service, a model) is set by an
+  owner on the page, kept in a file that only the service reads, and given to the
+  container of the application. No route and no tool gives its value back, to a person
+  or to an agent.
+- **The HTTP API of an installed application** reaches the agents through Dolton as
+  three tools. A request of an agent goes to the application as a request of the agent's
+  own person, and the agent cannot set the headers that say who asks. A request that
+  removes a thing waits for the yes of a person.
 - **The recipe of a repository** is data that Dolton checks before it runs anything: a
   recipe names no folder of the computer and no option of Docker. The coding agent that
   writes a recipe reads and writes files of the repository only, and runs no command.

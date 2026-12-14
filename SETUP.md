@@ -61,7 +61,8 @@ Ask your person: "Is Dolton for you alone on this computer, or for a team?"
 ## B. For a team, on a server
 
 The easiest way: one small Linux server with Docker, and a domain name. Dolton then runs
-in four containers on it, with HTTPS that it sets up by itself.
+in five containers on it, with HTTPS that it sets up by itself. One of them, the runner,
+starts the applications that the team installs from a repository.
 
 1. **The server.** Ask your person for a Linux server that you can reach by SSH (any
    host; 2 GB of memory is enough for a team). When they have none, tell them what to
@@ -72,6 +73,9 @@ in four containers on it, with HTTPS that it sets up by itself.
    with the IP address of the server. Wait until `dig +short <name>` gives that address.
    With no domain, skip `--domain` below: the team then works on the server only, or
    behind a private network such as Tailscale (`--url` with its address).
+   For the applications that the team installs from a repository, tell them a second
+   record: `*.<name>` with the same address. Each such application answers at
+   `<its name>.<name>`.
 
 3. **Docker.** On the server, check `docker compose version`. When Docker is missing,
    install it with the official way of the server's system (for most Linux servers:
@@ -94,6 +98,11 @@ in four containers on it, with HTTPS that it sets up by itself.
 5. **The owner signs in.** The start prints a one-time link for your person. Give it to
    them only. They open it in their browser, and the page of the workspace opens. For a
    new link: `sh scripts/self-host.sh link <id>`.
+
+   To install an application from a repository for the team, call your tool `setup`
+   with `install` and the link. When Dolton has no recipe for the repository, the answer
+   says how you write one. The install waits for the yes of your person on the page
+   Applications, where they set its keys too. You cannot say that yes.
 
 6. **The people of the team.** For each person that your person names:
    `sh scripts/self-host.sh person <id> "<Name>"`. It prints their one-time link. Give

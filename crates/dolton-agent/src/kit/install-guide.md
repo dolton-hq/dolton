@@ -77,8 +77,10 @@ does not have (`data`, `keys`, `tools`, `with`, `person_header`, `command`).
      works in it as one user.
    - `"people": "own"`: neither is possible. The application keeps its own sign-in.
    Take the first of the three that the application can do.
-9. **Tools.** The agents of the team use the application through Dolton. Take the first
-   of these that the application can do, and do not guess:
+9. **Tools.** The agents of the team use the application through Dolton. Search the
+   code and the docs for `mcp` and for the API (`openapi`, `swagger`, `/api/`, `graphql`)
+   before you decide. Take the first of these that the application can do, and do not
+   guess:
    - It serves an MCP server over HTTP that needs no sign-in of its own behind the proxy:
      `tools` is its path (often `/mcp`).
    - It has an HTTP API (REST or GraphQL) that answers behind the proxy: with the person
