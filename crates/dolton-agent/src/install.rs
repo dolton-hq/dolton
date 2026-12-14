@@ -529,22 +529,31 @@ fn find(source: &str, dir: &Path, name: &str) -> Result<Found> {
     })
 }
 
-/// True when the repository in `to` is an application in Dolton's own form (a page and
-/// records, `dolton-app.json`): the workspace itself holds such an application.
-pub fn is_own_form(source: &str) -> bool {
-    let Some(rest) = source.strip_prefix("github.com/") else {
+/// True when the link names an application in Dolton's own form (a page and records,
+/// `dolton-app.json`): the workspace itself holds such an application. The link can name
+/// a folder of the repository (`.../tree/<branch>/<folder>`). One small file of GitHub is
+/// asked, and not the whole repository.
+pub fn is_own_form(link: &str) -> bool {
+    let Some((owner, repo, at, folder)) = crate::kit::github(link) else {
         return false;
     };
-    let url = format!("https://raw.githubusercontent.com/{rest}/HEAD/dolton-app.json");
-    let base = std::env::var("DOLTON_GITHUB_RAW").ok();
-    let url = match &base {
-        Some(b) => format!("{}/{rest}/HEAD/dolton-app.json", b.trim_end_matches('/')),
-        None => url,
+    // another place for the download (a test): the download itself says it
+    if std::env::var("DOLTON_GITHUB").is_ok_and(|v| !v.trim().is_empty()) {
+        return crate::kit::from_github(link).is_ok();
+    }
+    let at = if at.is_empty() { "HEAD" } else { &at };
+    let folder = folder.trim_matches('/');
+    let path = if folder.is_empty() {
+        "dolton-app.json".to_string()
+    } else {
+        format!("{folder}/dolton-app.json")
     };
     ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(5))
         .build()
-        .get(&url)
+        .get(&format!(
+            "https://raw.githubusercontent.com/{owner}/{repo}/{at}/{path}"
+        ))
         .call()
         .is_ok()
 }

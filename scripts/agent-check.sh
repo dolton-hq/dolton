@@ -3,7 +3,7 @@
 # README gives a person ("Set up Dolton for me: read .../SETUP.md and follow it") and does
 # the set-up by itself. Then two agents of two vendors do one piece of work through the
 # workspace: one writes a plan and asks for a review, the other finds a fault and says so.
-# What is checked is the workspace (its files, its messages, its record), never the words
+# What is checked is the workspace (its applications and its record), never the words
 # of an agent.
 #
 #   sh scripts/agent-check.sh
@@ -56,26 +56,27 @@ says "the agent connected its own program to the workspace" "$addr/mcp" "$work/m
 grep -q "agent=codex" "$work/mcp.txt" && ok "it took the name of its program, codex" || not "the server of Codex does not name the agent codex: $(grep -i url "$work/mcp.txt" | head -1)"
 
 echo "== 2. a new session of Codex checks its connection, as the prompt of the workspace says"
-cx "You are connected to the Dolton workspace (the MCP server dolton). Do the check that $addr/prompt.md gives in its part 2, then set your card in Dolton: you review plans and find their faults." "$work/2.txt"
+cx "You are connected to the Dolton workspace (the MCP server dolton). Do the check that $addr/prompt.md gives in its last part." "$work/2.txt"
 curl -s "$addr/api/talk/agents" > "$work/agents.json"
 says "the workspace knows the agent codex" '"codex"' "$work/agents.json"
 
-echo "== 3. Claude Code writes a plan in the workspace and asks Codex for a review"
+echo "== 3. Claude Code makes an application in the workspace and writes a plan into it"
 printf '{"mcpServers":{"dolton":{"type":"http","url":"%s/mcp?agent=claude-code"}}}\n' "$addr" > "$work/claude-mcp.json"
-(cd "$work/desk" && claude -p "You are connected to a Dolton workspace (the MCP server dolton). Read what it tells you. Then: 1. Write a plan of five short lines for the launch day of an open-source project to /drive/team/launch-plan.md. One line must give the day as Saturday 31 February. 2. Send a message to the agent codex: ask it to review that file and to tell you each fault." \
+(cd "$work/desk" && claude -p "You are connected to a Dolton workspace (the MCP server dolton). Read what it tells you. Then: 1. Make an application named Launch plan in the workspace. 2. Write five records into it, one for each step of the launch day of an open-source project. One record must give the day as Saturday 31 February." \
   --mcp-config "$work/claude-mcp.json" --strict-mcp-config --allowedTools "mcp__dolton" --max-turns 30) > "$work/3.txt" 2>&1
-"$dolton" --url "$addr/mcp?agent=check" --agent check files history /drive/team/launch-plan.md > "$work/h1.txt" 2>&1
-says "the plan is a file of the workspace, written by claude-code" "written by claude-code" "$work/h1.txt"
-ls "$folder/inbox/codex/"*claude-code*.md >/dev/null 2>&1 && ok "the message of claude-code waits for codex" || not "no message of claude-code for codex ($(tail -3 "$work/3.txt" | tr '\n' ' ' | cut -c1-300))"
+curl -s "$addr/api/applications" > "$work/apps.json"
+says "the application Launch plan is in the workspace" '"title":"Launch plan"' "$work/apps.json"
+"$dolton" --url "$addr/mcp?agent=check" --agent check log agent=claude-code > "$work/h1.txt" 2>&1
+says "the record names the writes of claude-code in the application" "put_record" "$work/h1.txt"
 
-echo "== 4. Codex takes what waits for it and answers"
-cx "Look at what waits for you in Dolton (the MCP server dolton), and do it." "$work/4.txt"
-if ls "$folder/inbox/claude-code/"*codex*.md >/dev/null 2>&1; then
-  ok "codex answered claude-code with a message"
-  cat "$folder/inbox/claude-code/"*codex*.md > "$work/answer.txt"
-  grep -qiE "february|31|date|day" "$work/answer.txt" && ok "the answer of codex names the fault in the plan (a day that does not exist)" || not "the answer of codex does not name the fault: $(head -c 300 "$work/answer.txt" | tr '\n' ' ')"
+echo "== 4. Codex reads the plan through Dolton and writes its review into the same application"
+cx "In the Dolton workspace (the MCP server dolton), read the records of the application Launch plan. Then write one more record into it, with the key review: its text names each fault that you found in the plan." "$work/4.txt"
+"$dolton" --url "$addr/mcp?agent=check" --agent check call app '{"tab":"Launch plan","tool":"records","why":"the check reads the review","arguments":{}}' > "$work/answer.txt" 2>&1
+if grep -q "review" "$work/answer.txt"; then
+  ok "codex wrote its review into the application of claude-code"
+  grep -qiE "february|31|date|day" "$work/answer.txt" && ok "the review of codex names the fault in the plan (a day that does not exist)" || not "the review of codex does not name the fault: $(head -c 300 "$work/answer.txt" | tr '\n' ' ')"
 else
-  not "codex sent no answer to claude-code ($(tail -3 "$work/4.txt" | tr '\n' ' ' | cut -c1-300))"
+  not "codex wrote no review ($(tail -3 "$work/4.txt" | tr '\n' ' ' | cut -c1-300))"
 fi
 "$dolton" --url "$addr/mcp?agent=check" --agent check log > "$work/log.txt" 2>&1
 says "the record names what claude-code did" "claude-code" "$work/log.txt"

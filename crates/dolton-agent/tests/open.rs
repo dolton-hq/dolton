@@ -62,7 +62,7 @@ fn open_makes_a_team_starts_its_service_and_finds_it_again() {
         out.contains("Dolton: a new team \"Acme pitch\"") && out.contains("(started its service)"),
         "{out}"
     );
-    assert!(dolton_agent::open::is_workspace(&team) && team.join("brief.md").is_file());
+    assert!(dolton_agent::open::is_workspace(&team));
     // the service makes the copy of the day at its start: outside the folder of the team,
     // where a program keeps its own data
     let copies = dolton_agent::copies::store_in(

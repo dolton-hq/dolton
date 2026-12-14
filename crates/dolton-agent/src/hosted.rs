@@ -21,41 +21,6 @@ pub struct Hosted {
     /// The address people open, with no slash at the end
     /// (`https://dolton.example.com`). Empty: not known to this machine.
     pub url: String,
-    /// Where this machine tells the gateway that work waits for an agent,
-    /// so that the gateway can wake it; none: it does not tell.
-    pub work: Option<WorkDoor>,
-}
-
-/// The gateway's address for reports of work (`DOLTON_GATEWAY_URL`) and the
-/// team's work secret (`DOLTON_WORK_SECRET`, of `dolton-gateway team secret`).
-#[derive(Clone)]
-pub struct WorkDoor {
-    pub url: String,
-    pub secret: String,
-}
-
-impl std::fmt::Debug for WorkDoor {
-    // never the secret
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WorkDoor")
-            .field("url", &self.url)
-            .finish_non_exhaustive()
-    }
-}
-
-fn last_reports() -> &'static std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>
-{
-    static LAST: OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
-        OnceLock::new();
-    LAST.get_or_init(Default::default)
-}
-
-/// The work of `agent` was told now.
-pub fn reported(agent: &str) {
-    last_reports()
-        .lock()
-        .unwrap()
-        .insert(agent.to_string(), std::time::Instant::now());
 }
 
 static HOSTED: OnceLock<Hosted> = OnceLock::new();

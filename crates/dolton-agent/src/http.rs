@@ -2021,6 +2021,18 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
             )}));
         }
         if !word("install").is_empty() {
+            // an application of a repository on GitHub that is not in Dolton's own form:
+            // Dolton runs it in a container, and the command line of a person starts that
+            // container (the service starts none)
+            if let Some(source) = crate::recipe::source_of(&word("install")) {
+                if crate::recipe::held(&source).is_some()
+                    || !crate::install::is_own_form(&word("install"))
+                {
+                    return Ok(json!({"text": format!(
+                        "Dolton runs the application of {source} in a container for the team, with its sign-in in front and its tools for each agent. Your person starts it with one line in a terminal, on the computer that runs the workspace:\n\ndolton install https://{source}\n\nGive your person this line. Dolton shows what will run and asks for a yes. After it, the tools of the application are here: app with tab (its name)."
+                    )}));
+                }
+            }
             let bundle = crate::kit::named(&word("install"))?;
             let outside = !bundle.from.is_empty();
             let tab = crate::kit::install(&h, bundle, &word("title"), &agent, None)?;
@@ -2032,7 +2044,7 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
         }
         let given = word("connect");
         if given.is_empty() {
-            bail!("Give connect (the link of an application, or the name of a product such as Linear) or project (a GitHub repository, owner/name).");
+            bail!("Give connect (the link of an application, or the name of a product such as Linear), install (the link of a repository on GitHub) or make (the name of a new application).");
         }
         let (link, title) = match crate::applications::integration(&given) {
             Some((name, address)) => (address.to_string(), name.to_string()),

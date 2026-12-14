@@ -153,7 +153,7 @@ pub fn install(
     // and records) lives in the workspace itself, as before
     if !local.is_dir() {
         if let Some(repo) = crate::recipe::source_of(&source) {
-            if crate::recipe::held(&repo).is_some() || !crate::install::is_own_form(&repo) {
+            if crate::recipe::held(&repo).is_some() || !crate::install::is_own_form(&source) {
                 return crate::install::by_link(&repo, title, &dir, &url, yes);
             }
         }

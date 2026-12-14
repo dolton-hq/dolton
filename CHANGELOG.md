@@ -2,6 +2,17 @@
 
 ## 0.5.0
 
+- **Dolton is a gateway to applications, and no more.** An agent has three tools: `app`,
+  `setup` and `agents`. These parts are out: the tools `files`, `message` and
+  `wait_for_work`, the inbox and the conversations, the cards of the agents, the wake of
+  an agent that is off (`dolton listen`), the search and the text of documents, the
+  access rules of paths, and the pages Files and Conversations. The commands `dolton
+  files`, `dolton send`, `dolton talk` and `dolton listen` are out with them. The guide
+  for agents is version 13.
+  - The applications that live in the workspace stay (`dolton create`, the kit): their
+    records and pages keep their versions.
+  - A `workspace.json` of before still loads. The files of the drive of before stay on
+    the disk, in the folder of the workspace: Dolton removes none, and no tool reads them.
 - **Install any open-source application by its link.** `dolton install
   https://github.com/<owner>/<name>` runs the application of a repository for the team,
   in a container on the computer that runs the workspace (it needs Docker). Each person

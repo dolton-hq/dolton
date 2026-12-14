@@ -7,10 +7,8 @@ use anyhow::Result;
 use std::io::Write;
 use std::path::Path;
 
-pub const BRIEF: &str = "brief.md";
 pub const LOG: &str = "log.md";
 
-const BRIEF_TEMPLATE: &str = "# Brief\n\n<!-- The project context for every agent of this workspace: the goal, who it is for, the deadlines, the house rules. Each session reads the first lines of this file. -->\n";
 const LOG_HEAD: &str = "# Log\n\nThe sessions of this workspace, oldest first. Each entry starts with \"## [date time] kind | agent | session\". Add entries at the end; do not change old ones.\n";
 
 /// Milliseconds since 1970, now.
@@ -56,15 +54,6 @@ pub fn cut(text: &str, n: usize) -> String {
 }
 
 // ------------------------------------------------------------------ brief
-
-/// `brief.md`, made from the template when it is not there.
-pub fn ensure_brief(dir: &Path) -> Result<()> {
-    let p = dir.join(BRIEF);
-    if !p.exists() {
-        std::fs::write(&p, BRIEF_TEMPLATE)?;
-    }
-    Ok(())
-}
 
 // -------------------------------------------------------------------- log
 

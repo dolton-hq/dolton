@@ -32,7 +32,6 @@ async fn each_teammate_acts_under_their_own_name_and_an_agent_reads_texts_for_it
     hosted::set(hosted::Hosted {
         team: "acme".into(),
         url: "https://acme.dolton.test".into(),
-        work: None,
     });
     let tmp = tempfile::tempdir().unwrap();
     let ws = tmp.path().to_path_buf();

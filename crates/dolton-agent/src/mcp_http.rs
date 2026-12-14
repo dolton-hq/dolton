@@ -179,7 +179,6 @@ pub async fn post(
                 Ok(Err(e)) => return rpc_error(StatusCode::BAD_REQUEST, &format!("{e:#}")),
                 Err(e) => return rpc_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
             };
-            // a run that a wake started says so: the lean door
             let id = dolton_core::collab::new_id("mcp");
             let live = Arc::new(Live {
                 server,

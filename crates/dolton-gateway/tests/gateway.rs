@@ -4292,9 +4292,9 @@ async fn the_page_to_connect_and_the_guide_are_public_and_carry_their_version() 
         "{guide}"
     );
     assert!(
-        guide.contains("## 3. The things of the firm are files")
-            && guide.contains("The limit is the limit of the folder")
-            && guide.contains("SKILL.md"),
+        guide.contains("## 3. Levels and rules")
+            && guide.contains("A call that waits for a yes")
+            && guide.contains("installed from a repository on GitHub"),
         "{guide}"
     );
     assert!(

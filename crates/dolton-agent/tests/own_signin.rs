@@ -137,7 +137,6 @@ fn team() -> Team {
     hosted::set(hosted::Hosted {
         team: "acme".into(),
         url: "https://acme.dolton.test".into(),
-        work: None,
     });
     let p = product();
     let tmp = tempfile::tempdir().unwrap();

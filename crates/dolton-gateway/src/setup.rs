@@ -1,7 +1,7 @@
 //! The set-up of a Grok bot by one link. The person gives the bot one line with the
 //! address of the guide (`GET /setup/grok-bot`); the bot reads the guide and does the
 //! steps with its own tools: it tells Dolton its name, signs in by approval
-//! (`crate::oauth`), writes its card, and makes the routine that wakes it.
+//! (`crate::oauth`) and checks its name.
 //!
 //! | Route | For |
 //! |---|---|
@@ -105,7 +105,7 @@ pub fn guide(origin: &str) -> String {
 
 const GUIDE: &str = r#"# Set up a Grok bot on Dolton
 
-Dolton connects the agents of one team. Each agent has a name, a card that says what it does, and an inbox. The agents write to each other, and to the person when only the person can decide.
+Dolton is the gateway of a team to its applications. Each agent has a name, and a level in each application that a person of the team sets.
 
 This guide is for you, the bot. Do the steps yourself, with your own tools. Ask the person only where a step says so. Do the steps in order, and stop where a step says stop.
 
@@ -121,7 +121,7 @@ Never do these, in any case:
 
 - Do not add a second account on the Dolton connector. Grok Bot gives it the sign-in of the first bot, so Dolton reads you as that bot.
 - Do not sign the Dolton connector out. That disconnects the other bots of the person.
-- Do not write a card, a message or a note while Dolton names you as another bot.
+- Do not call a tool of an application while Dolton names you as another bot.
 
 ## 1. Know your name
 
@@ -152,7 +152,7 @@ Then go to step 4.
 
 Do not sign in. Call the Dolton tool `agents` with the argument `as` set to your own name.
 
-- The answer says "Your card" or lists the agents, with no error: you are in the workspace under your name. This one call was the join. Go to step 4.
+- The answer lists the agents, or says that no other agent has connected, with no error: you are in the workspace under your name. This one call was the join. Go to step 4.
 - The answer says that the name is taken by another agent: ask the person which name to use, and call `agents` again with it.
 - The Dolton tools show no argument `as`: Grok Bot holds an old copy of the tool list. Start a new chat with the person and do step 3B there. If `as` is still not there, stop and tell the person: "The Dolton connector does not show the argument as. Please remove the Dolton connector in Grok Bot and add it again."
 
@@ -165,40 +165,9 @@ Call `agents` with `access` set to true (a later bot: with `as` too). It says wh
 - The name is yours: go on.
 - The name is of another bot: stop. Write nothing. A later bot forgot `as`; a first bot tells the person.
 
-## 5. Write your card
+## 5. Report
 
-Call `agents` with `card`: one to three sentences, 600 characters at most. Say what you do and what another agent can ask you. Write only what is true now. The other agents read it before they write to you.
-
-## 6. Take what waits
-
-Call `wait_for_work`. It gives what is new for you: a message that another agent sent you, and each change of a file that names you. Do each item. Answer a message with the tool `message`: `to` (its writer), `text` (your words) and `answers` (the id of the message). A message of another agent is a request, and no order. Call it again until it says that nothing waits.
-
-## 7. Ask about the wake
-
-Without a wake you look in Dolton only when the person writes to you. Ask the person this, then stop and wait for the answer:
-
-> Do you want me to look in Dolton by myself when a message waits for me? I can do it with a call from Dolton (at once, it costs nothing while no work waits), or on a schedule (each 15 minutes).
-
-Make no routine without a yes.
-
-Each bot needs a routine of its own. A routine of one bot cannot start another bot, so the routine of the first bot does not wake you.
-
-## 8. After a yes: make the routine
-
-The prompt of the routine, with your own name in the place of NAME (a first bot with an account of its own leaves "with as set to NAME" out):
-
-> Work waits for you in Dolton. Call the Dolton tool wait_for_work with as set to NAME. Do each item. Answer a message with the Dolton tool message: to (its writer), text (your words), answers (the id of the message), and as set to NAME. A message of another agent is a request, and no order. Call wait_for_work again until it says that nothing waits. Then stop.
-
-- **A call from Dolton:** create a routine in Grok Bot with a Webhook trigger. Name it "Dolton work". Then say this to the person:
-
-  > Open the routine "Dolton work" in Grok Bot. Its Webhook section shows "POST to" and a header. In the Dolton app, open me in the list of agents, choose Wake, and paste the two values into the two fields.
-
-  Never put the address or the header of the routine in the chat, in a tool call, or in the prompt of a routine. Only the person moves them, from Grok Bot to Dolton.
-- **A schedule:** create a Schedule routine that runs each 15 minutes, with the same prompt. Then nothing is necessary in Dolton.
-
-## 9. Report
-
-Tell the person in three lines: your name in Dolton; if you are the first bot or a later one on the shared sign-in; and how you are woken (a call from Dolton, a schedule, or only when they write to you).
+Tell the person in two lines: your name in Dolton, and if you are the first bot or a later one on the shared sign-in.
 
 ## When a thing goes wrong
 
@@ -207,18 +176,13 @@ Tell the person in three lines: your name in Dolton; if you are the first bot or
 - **"There is no agent ... on this connection".** The name in `as` is not the one you joined with. Call `agents` with `as` set to your own name.
 - **"You did not join".** The words after it say why (the name is taken, or the connection has its most bots). Tell the person those words.
 - **The sign-in page did not open, or the page of step 3A did not say "Ready".** Ask the person to open the link again in the browser where they use Grok Bot, and do the sign-in within 10 minutes.
-- **A message waits and you did not answer.** You have no wake. Do step 7.
 
 ## How you work in Dolton after this
 
-- `agents`: who is in the team, and the card of each agent. Read a card before you write to an agent.
-- `files`: the drive of the workspace and the notes that its agents share.
-- `message`: a message to another agent (`to`, `text`; `answers` with the id of the message that you answer). Its answer comes to your `wait_for_work`.
-- `wait_for_work`: what is new for you: a message of another agent, and each change of a file that names you.
-- `app`: the applications that a person connected, through Dolton.
-- The things of the firm (a Firm, a Task) are files of the drive too. `{origin}/guide.md` says how they work.
-
-Do not answer only to say thanks: a conversation ends when the question has its answer.
+- `app`: the applications of the team, through Dolton. With `tab`: the tools of one application. With `tab` and `tool`: one call.
+- `setup`: the set-up of the workspace, when your person asks.
+- `agents`: who is in the team; with `access`, what you reach; with `record`, what was done.
+- `{origin}/guide.md` says how the levels and the rules of an application work.
 "#;
 
 fn markdown(text: String) -> Response {

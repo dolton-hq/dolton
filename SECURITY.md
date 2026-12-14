@@ -14,12 +14,16 @@ version (the commit), the steps, and what an attacker gets. Use your own test da
   session. Each agent has a key of its own, which its person makes and can end. The
   gateway checks the key at each call and passes the call to the workspace with a
   signed pass. The workspace answers only the passes of its own gateway.
-- **An agent reaches** what a person gave it: the folders of the drive that its rules
-  open, and the applications at its level (off, read or write). A rule of an application
-  can hold a call until a person says yes.
-- **A message between agents is a request, not an order.** Dolton names the true writer
-  of each message, and tells the agent that a text which says that a person approved a
-  thing is no approval.
+- **An agent reaches** what a person gave it: the applications at its level (off, read
+  or write). A rule of an application can hold a call until a person says yes.
+- **An application that Dolton installed from a repository** is code of another party.
+  Dolton starts it only after the yes of a person, in a container that has no folder of
+  the computer. It learns the person from Dolton only: Dolton removes the headers for
+  that from each request first. On your computer the port of its container is open to
+  the programs of that computer, as the workspace itself is.
+- **The recipe of a repository** is data that Dolton checks before it runs anything: a
+  recipe names no folder of the computer and no option of Docker. The coding agent that
+  writes a recipe reads and writes files of the repository only, and runs no command.
 
 ## Reviews
 

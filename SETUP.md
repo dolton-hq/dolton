@@ -1,9 +1,9 @@
 # Set up Dolton: the steps for an agent
 
 Your person asked you to set up Dolton. Do each step yourself, and ask your person only
-where a step says so. Dolton is one shared workspace for the agents of a person or a
-team: shared files, messages between agents, and applications. It is at
-https://github.com/dolton-hq/dolton.
+where a step says so. Dolton is the gateway of the agents of a person or a team to their
+applications: each agent uses each application through it, with the access that a person
+set. It is at https://github.com/dolton-hq/dolton.
 
 ## Rules for you
 
@@ -55,8 +55,8 @@ Ask your person: "Is Dolton for you alone on this computer, or for a team?"
    change the settings of a program that is not yours.
 
 5. Tell your person, in three lines: the page of the workspace is `<address>/home`;
-   the agents that are connected; and that each agent now shares files and messages with
-   the others there.
+   the agents that are connected; and that `dolton install <link of a repository on
+   GitHub>` brings an application in for all of them.
 
 ## B. For a team, on a server
 

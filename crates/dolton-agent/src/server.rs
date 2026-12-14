@@ -98,10 +98,6 @@ enum Cmd {
         /// The port of the service on the machine's loopback, for its own sessions
         #[arg(long = "local-port", default_value_t = 7790)]
         local_port: u16,
-        /// The gateway's address as this machine reaches it, for the reports
-        /// of work that let the gateway wake an agent (with DOLTON_WORK_SECRET)
-        #[arg(long = "gateway-url", env = "DOLTON_GATEWAY_URL", default_value = "")]
-        gateway_url: String,
     },
     /// The passes of the door: `keygen` makes the key of a door, `make` signs a pass
     /// with it for a test on this computer
@@ -388,30 +384,14 @@ where
             pass_key,
             port,
             local_port,
-            gateway_url,
         } => {
             if pass_key.trim().is_empty() {
                 anyhow::bail!("a team's machine needs the gateway's public key (--pass-key, DALTON_PASS_KEY): only the passes it signs open the team");
             }
             let workspace = crate::hosted::prepare(&data, &team, &owner, &team_name)?;
-            // the work secret only from the environment: never in an argument
-            let secret = std::env::var("DOLTON_WORK_SECRET").unwrap_or_default();
-            let gateway_url = gateway_url.trim().trim_end_matches('/').to_string();
-            let work = match (gateway_url.is_empty(), secret.trim().is_empty()) {
-                (false, false) => Some(crate::hosted::WorkDoor {
-                    url: gateway_url,
-                    secret: secret.trim().to_string(),
-                }),
-                (true, true) => None,
-                _ => anyhow::bail!("set both DOLTON_GATEWAY_URL and DOLTON_WORK_SECRET (the gateway wakes agents), or neither"),
-            };
-            if work.is_none() {
-                eprintln!("team {team}: no DOLTON_GATEWAY_URL and DOLTON_WORK_SECRET: the gateway wakes no agent of this team");
-            }
             crate::hosted::set(crate::hosted::Hosted {
                 team: team.clone(),
                 url: url.trim().trim_end_matches('/').to_string(),
-                work,
             });
             eprintln!("team {team}: {}", workspace.display());
             serve(Serve {
