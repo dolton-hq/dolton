@@ -295,7 +295,9 @@ def part_store():
 
 def repos():
     out = []
-    for line in (HERE / "scripts" / "ready-repos.txt").read_text().splitlines():
+    # another list (one link a line): DOLTON_READY_LIST names its file
+    listed = pathlib.Path(os.environ.get("DOLTON_READY_LIST") or HERE / "scripts" / "ready-repos.txt")
+    for line in listed.read_text().splitlines():
         line = line.split("#")[0].strip()
         if line:
             out.append(line)
@@ -596,7 +598,7 @@ def main():
         print(f"  {step}. {what:<42} {good:>2} of {good + bad:<2} {state}")
     out = HERE / "target" / "ready"
     out.mkdir(parents=True, exist_ok=True)
-    (out / "last.json").write_text(json.dumps({"parts": parts, "passed": passed, "found": found, "numbers": numbers}, indent=1))
+    (out / (os.environ.get("DOLTON_READY_OUT") or "last.json")).write_text(json.dumps({"parts": parts, "passed": passed, "found": found, "numbers": numbers}, indent=1))
     print(f"ready-check: {len(passed)} ok, {len(found)} not ok")
     return 1 if found else 0
 
