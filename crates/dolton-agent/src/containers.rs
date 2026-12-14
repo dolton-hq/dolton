@@ -114,8 +114,8 @@ impl Plan {
         if !(self.join.is_empty() || plain(&self.join, "._-")) {
             bail!("{:?} is no name of a container", self.join);
         }
-        if self.containers.is_empty() || self.containers.len() > 8 {
-            bail!("a plan has one to eight containers");
+        if self.containers.is_empty() || self.containers.len() > 15 {
+            bail!("a plan has one to fifteen containers");
         }
         for one in &self.containers {
             let ours = one.cname == main

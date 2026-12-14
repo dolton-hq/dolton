@@ -460,8 +460,10 @@ impl Recipe {
         if self.command.len() > 30 || self.command.iter().any(|w| w.len() > 500) {
             bail!("the start command of the recipe is too long");
         }
-        if self.with.len() > 6 {
-            bail!("the recipe names more than 6 other containers");
+        // (an application such as Dify needs about ten: a database, a cache, a vector
+        // store, a worker, a sandbox)
+        if self.with.len() > 14 {
+            bail!("the recipe names more than 14 other containers");
         }
         let mut names = std::collections::BTreeSet::new();
         for w in &self.with {
