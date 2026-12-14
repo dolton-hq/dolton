@@ -615,11 +615,12 @@ impl Session {
         ];
         out.push(tool(
             "setup",
-            "Set up the workspace when your person asks you to. connect: bring an application in, by its link (a website, an MCP server) or by the name of a product of the list (Linear, Notion, Granola and others). make: make a new application that lives in the workspace (its name): the workspace is its host, you write its page and its records with its tools, and it needs no server of its own. install: an application for the team, by the link of its repository on GitHub (any open-source application: Dolton runs it in a container, with its sign-in in front and its tools for each agent; the answer says what your person does), or by the name of one that comes with Dolton (deals, customers). invite: get the words that bring a new agent in (its program: claude-code, grok-bot, codex, cursor or other). The person sees each act. A sign-in to a product and the yes for a new agent stay with the person: Dolton asks them.",
+            "Set up the workspace when your person asks you to. connect: bring an application in, by its link (a website, an MCP server) or by the name of a product of the list (Linear, Notion, Granola and others). make: make a new application that lives in the workspace (its name): the workspace is its host, you write its page and its records with its tools, and it needs no server of its own. install: an application for the team, by the link of its repository on GitHub (any open-source application: Dolton runs it in a container, with its sign-in in front and its tools for each agent; a person says yes on the page before it starts, and when Dolton has no recipe for the repository the answer says how you write one and give it as recipe), or by the name of one that comes with Dolton (deals, customers). invite: get the words that bring a new agent in (its program: claude-code, grok-bot, codex, cursor or other). The person sees each act. A sign-in to a product and the yes for a new agent stay with the person: Dolton asks them.",
             json!({
                 "connect": {"type": "string", "description": "The link of the application, or the name of a product of the list."},
                 "make": {"type": "string", "description": "The name of a new application that lives in the workspace."},
                 "install": {"type": "string", "description": "The link of a repository on GitHub (https://github.com/owner/name), or the name of an application that comes with Dolton (deals, customers). With title: its name here."},
+                "recipe": {"type": "object", "description": "With install: the recipe that you wrote for the repository, when Dolton asked you for one."},
                 "title": {"type": "string", "description": "With connect: the name of the application for people, when the link does not give a good one."},
                 "invite": {"type": "string", "description": "The program of the new agent: claude-code, grok-bot, codex, cursor or other."}}),
             &[],
@@ -762,7 +763,7 @@ impl Session {
             return self.talk(
                 "POST",
                 "/api/setup",
-                Some(json!({"agent": self.agent, "install": s("install"), "title": s("title")})),
+                Some(json!({"agent": self.agent, "install": s("install"), "title": s("title"), "recipe": args.get("recipe")})),
             );
         }
         if s("connect").is_empty() {

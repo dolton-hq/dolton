@@ -1831,37 +1831,8 @@ async fn post_applications(State(h): State<Http>, pass: Pass, Json(body): Json<V
             if !known {
                 bail!("no application {id:?} in the team");
             }
-            h.remove_tab(id)?;
-            crate::door::forget(&h);
-            // an application that lived in the workspace: its folder is set aside, not
-            // removed, and a later application with the same id starts empty
-            crate::inapp::set_aside(&h, id);
-            // its sign-in goes with it: a later application may get the same id
-            if let Some(signins) = &h.signins {
-                signins.remove_all(id);
-            }
+            take_out(&h, id, body["data"] == true)?;
             return Ok(json!({"removed": id}));
-        }
-        // the command line of a person installed an application from a repository and
-        // started its container (`dolton install <link>`): the workspace keeps it, opens
-        // its door for people, and gives its tools to the agents
-        if !body["installed"].is_null() {
-            owner_only(&pass, "installs an application")?;
-            let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-            let tab = crate::applications::install(&h, &body["installed"], &me)?;
-            crate::door::forget(&h);
-            // its own MCP server asks for no sign-in: only Dolton reaches it
-            if let (Some(signins), false) = (&h.signins, tab.connector.is_empty()) {
-                signins.allow_inside(&tab.connector);
-                signins.remove_all(&tab.id);
-                let _ = signins.open_to(&tab.id, &tab.connector, &me);
-            }
-            return Ok(json!({
-                "id": tab.id, "title": tab.title,
-                "kind": crate::applications::kind_of(&tab).map(|k| k.as_str()),
-                "name": tab.installed.as_ref().map(|i| i.name.clone()),
-                "tools": !tab.connector.is_empty(),
-            }));
         }
         // a person installs an application: one that comes with Dolton (its name), one of
         // a repository on GitHub (its address), or the files of a folder that the command
@@ -1995,6 +1966,162 @@ async fn post_applications(State(h): State<Http>, pass: Pass, Json(body): Json<V
     }
 }
 
+/// An application leaves the workspace. One that lived in the workspace: its folder is set
+/// aside, not removed. An installed one: the runner stops its containers, and its data
+/// stay unless `data` says that they go too.
+fn take_out(h: &Http, id: &str, data: bool) -> Result<()> {
+    let installed = h
+        .load()?
+        .tabs
+        .iter()
+        .find(|t| t.id == id)
+        .and_then(|t| t.installed.as_ref().map(|i| i.name.clone()));
+    h.remove_tab(id)?;
+    crate::door::forget(h);
+    if let Some(name) = installed {
+        let _ = crate::installs::leave(h, &name, data);
+    }
+    // a later application with the same id starts empty, and with no sign-in
+    crate::inapp::set_aside(h, id);
+    if let Some(signins) = &h.signins {
+        signins.remove_all(id);
+    }
+    Ok(())
+}
+
+/// True when a person asks, and no agent: on a person's computer each request of the
+/// page is the person's.
+fn a_person(pass: &Pass) -> bool {
+    match pass {
+        Some(w) => w.0.kind == "person",
+        None => crate::hosted::get().is_none(),
+    }
+}
+
+/// `GET /api/installs`: the applications that the workspace installs from a repository,
+/// each with its state, what will run and its keys (the names, never a value).
+async fn get_installs(State(h): State<Http>, pass: Pass) -> Response {
+    if !a_person(&pass) {
+        return refused(anyhow!("only a person reads the installs of the workspace"));
+    }
+    match blocking(move || Ok(crate::installs::list(&h))).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+/// `POST /api/installs`: a person asks for the application of a repository (`link`), with
+/// its recipe when the person's own agent wrote one (`recipe`), its keys (`keys`) and the
+/// yes (`yes`). With no yes the install waits on the page.
+async fn post_installs(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) -> Response {
+    if !a_person(&pass) {
+        return refused(anyhow!("an agent asks for an install with its tool setup"));
+    }
+    match blocking(move || {
+        owner_only(&pass, "installs an application")?;
+        let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
+        let word = |k: &str| body[k].as_str().unwrap_or("").to_string();
+        let asked = crate::installs::ask(
+            &h,
+            &word("link"),
+            body.get("recipe").filter(|r| r.is_object()),
+            &word("title"),
+            &me,
+            &word("clone"),
+            &word("from"),
+        )?;
+        let name = asked["name"].as_str().unwrap_or("").to_string();
+        if let Some(keys) = body["keys"].as_object() {
+            crate::installs::set_keys(&h, &name, keys)?;
+        }
+        if body["yes"] == true {
+            return crate::installs::yes(&h, &name, &me);
+        }
+        crate::installs::one(&h, &name)
+    })
+    .await
+    {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+/// `GET /api/installs/<name>`: one install. `POST`: an owner sets its keys (`keys`) or
+/// says yes (`yes`). `DELETE`: it leaves the workspace (`?data=1`: with its data).
+async fn get_install(
+    State(h): State<Http>,
+    pass: Pass,
+    UrlPath(name): UrlPath<String>,
+) -> Response {
+    if !a_person(&pass) {
+        return refused(anyhow!("only a person reads the installs of the workspace"));
+    }
+    match blocking(move || crate::installs::one(&h, &name)).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => refused(e),
+    }
+}
+
+async fn post_install(
+    State(h): State<Http>,
+    pass: Pass,
+    UrlPath(name): UrlPath<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    if !a_person(&pass) {
+        return refused(anyhow!(
+            "only a person says yes to an install or sets its keys"
+        ));
+    }
+    match blocking(move || {
+        owner_only(&pass, "says yes to an install and sets its keys")?;
+        let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
+        if let Some(keys) = body["keys"].as_object() {
+            crate::installs::set_keys(&h, &name, keys)?;
+        }
+        if body["yes"] == true {
+            return crate::installs::yes(&h, &name, &me);
+        }
+        crate::installs::one(&h, &name)
+    })
+    .await
+    {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+async fn delete_install(
+    State(h): State<Http>,
+    pass: Pass,
+    UrlPath(name): UrlPath<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    if !a_person(&pass) {
+        return refused(anyhow!("only a person takes an application out"));
+    }
+    match blocking(move || {
+        owner_only(&pass, "takes an application out")?;
+        let data = q.get("data").is_some_and(|d| d == "1");
+        let held = h
+            .load()?
+            .tabs
+            .iter()
+            .find(|t| t.installed.as_ref().is_some_and(|i| i.name == name))
+            .map(|t| t.id.clone());
+        match held {
+            Some(id) => take_out(&h, &id, data)?,
+            None => crate::installs::leave(&h, &name, data)?,
+        }
+        Ok(json!({"leaves": name}))
+    })
+    .await
+    {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => refused(e),
+    }
+}
+
 /// `POST /api/setup`: an agent sets up the workspace on the word of its person (the tool
 /// `setup`): it connects an application (`connect`: a link, or the name of a product of
 /// the list; `title`; `code`: the repository of an app's code), or brings a repository in
@@ -2022,15 +2149,16 @@ async fn post_setup(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) 
         }
         if !word("install").is_empty() {
             // an application of a repository on GitHub that is not in Dolton's own form:
-            // Dolton runs it in a container, and the command line of a person starts that
-            // container (the service starts none)
+            // Dolton runs it in a container: the agent asks, an owner says yes on the
+            // page, and the runner starts the container (the service starts none)
             if let Some(source) = crate::recipe::source_of(&word("install")) {
                 if crate::recipe::held(&source).is_some()
+                    || !body["recipe"].is_null()
                     || !crate::install::is_own_form(&word("install"))
                 {
-                    return Ok(json!({"text": format!(
-                        "Dolton runs the application of {source} in a container for the team, with its sign-in in front and its tools for each agent. Your person starts it with one line in a terminal, on the computer that runs the workspace:\n\ndolton install https://{source}\n\nGive your person this line. Dolton shows what will run and asks for a yes. After it, the tools of the application are here: app with tab (its name)."
-                    )}));
+                    return Ok(json!({"text": crate::installs::asked_by_agent(
+                        &h, &word("install"), body.get("recipe").filter(|r| r.is_object()), &word("title"), &agent,
+                    )?}));
                 }
             }
             let bundle = crate::kit::named(&word("install"))?;
@@ -2310,6 +2438,12 @@ pub fn router(h: Http) -> Router {
             get(get_applications).post(post_applications),
         )
         .route("/api/setup", post(post_setup))
+        // the applications that the workspace installs from a repository
+        .route("/api/installs", get(get_installs).post(post_installs))
+        .route(
+            "/api/installs/{name}",
+            get(get_install).post(post_install).delete(delete_install),
+        )
         .route("/api/connector/call", post(post_connector_call))
         .route("/api/connectors/{id}/signin", post(post_connector_signin))
         .route("/api/connectors/{id}/signout", post(post_connector_signout))
@@ -2400,7 +2534,9 @@ pub fn serve(port: u16, h: Http) -> Result<String> {
                 // an installed application has a host name of its own: its door stands
                 // before the check of the host
                 let app = crate::door::local_layer(
-                    crate::guard::local_for(router(h.clone()), person).merge(pages),
+                    crate::guard::local_for(router(h.clone()), person)
+                        .merge(pages)
+                        .merge(crate::installs::runner_routes(h.clone())),
                     h,
                 )
                 .into_make_service_with_connect_info::<std::net::SocketAddr>();
@@ -2558,6 +2694,8 @@ pub fn serve_public(addr: &str, h: Http, gate: crate::pass::Gate) -> Result<Stri
                 // the pages of the applications that live in the workspace: the token in
                 // their address lets them in, with no pass of the door
                 let app = health
+                    // the runner of the server asks for its work with its key, and no pass
+                    .merge(crate::installs::runner_routes(h.clone()))
                     .merge(crate::inapp::router(h.clone()))
                     // the door of an installed application stands behind the pass: the
                     // pass says which person asks

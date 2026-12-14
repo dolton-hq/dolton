@@ -27,6 +27,7 @@ pub mod applications;
 pub mod connector;
 /// What an agent reaches, set on one page, and the mark on a tool that deletes.
 pub mod consent;
+pub mod containers;
 pub mod copies;
 pub mod create;
 /// The drive of a team: one tree of files, each change with a version and a history.
@@ -38,6 +39,7 @@ pub mod hosted;
 pub mod http;
 pub mod inapp;
 pub mod install;
+pub mod installs;
 pub mod journal;
 pub mod kept;
 pub mod kit;

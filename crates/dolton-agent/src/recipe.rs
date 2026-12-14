@@ -68,6 +68,10 @@ pub struct Build {
     /// The folder of the build, as a path in the repository ("." is its top).
     #[serde(default)]
     pub context: String,
+    /// The text of the Dockerfile, when the repository has none: the agent that studied
+    /// the repository wrote it, and the recipe brings it to each machine that builds.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
 }
 
 /// A second container that the application needs (a database, a cache).
@@ -308,6 +312,9 @@ impl Recipe {
                         b.context
                     );
                 }
+                if b.text.len() > 64 * 1024 {
+                    bail!("the Dockerfile of the recipe is longer than 64 KB");
+                }
             }
         }
         if self.port == 0 {
@@ -538,6 +545,7 @@ mod tests {
                 r.build = Some(Build {
                     dockerfile: "Dockerfile".into(),
                     context: ".".into(),
+                    ..Default::default()
                 })
             },
             "one only",
@@ -587,11 +595,13 @@ mod tests {
         r.build = Some(Build {
             dockerfile: "../Dockerfile".into(),
             context: ".".into(),
+            ..Default::default()
         });
         assert!(r.check().is_err());
         r.build = Some(Build {
             dockerfile: "deploy/Dockerfile".into(),
             context: ".".into(),
+            ..Default::default()
         });
         r.check().unwrap();
         // a second container

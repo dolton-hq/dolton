@@ -157,6 +157,13 @@ enum Cmd {
         #[arg(long)]
         workspace: Option<PathBuf>,
     },
+    /// The runner of a team's server: it starts the containers of the installed
+    /// applications for the service at <url> (scripts/self-host.sh starts it)
+    #[command(hide = true)]
+    Runner {
+        /// The address of the team's service inside the server
+        url: String,
+    },
     /// Take an installed application out of a workspace: its containers stop and go. Its
     /// data stay, unless --data
     Remove {
@@ -295,6 +302,8 @@ fn serve(
     };
     let trash = http.trash.clone();
     let public_http = http.clone();
+    // the applications that ran before run again, and the runner of this computer starts
+    crate::installs::start_runner(&http);
     let bound = crate::http::serve(port, http)?;
     eprintln!("dolton-agent ready: {bound}/");
     if let (Some(addr), Some(gate)) = (&public, gate) {
@@ -446,6 +455,7 @@ where
             workspace,
         } => crate::create::export(&name, &folder, workspace),
         Cmd::Installed { workspace } => crate::create::apps(workspace),
+        Cmd::Runner { url } => crate::containers::on_a_server(&url),
         Cmd::Remove {
             name,
             workspace,
