@@ -89,6 +89,7 @@ fn who_or_refuse(gate: &Gate, h: &HeaderMap) -> Result<Value, Response> {
         "authorization": hv("authorization"), "cookie": hv("cookie"), "door": hv("x-dolton-door"),
         "team_name": hv("x-dolton-team-name"), "vendor": hv("x-dolton-vendor"),
         "person": hv("x-dolton-person"), "person_name": hv("x-dolton-person-name"),
+        "forwarded_host": hv("x-forwarded-host"), "forwarded_user": hv("x-forwarded-user"),
     }))
 }
 
@@ -4711,4 +4712,162 @@ async fn a_person_signs_in_from_the_page_of_a_request_and_comes_back_to_it() {
         "{:?}",
         r.headers()["location"]
     );
+}
+
+/// The host of an installed application has a sign-in of its own, with no step for the
+/// person: the session of the gateway never goes there.
+#[tokio::test]
+async fn a_person_opens_the_host_of_an_application_and_an_agent_does_not() {
+    let Some(s) = setup().await else { return };
+    let port = s.gw.rsplit(':').next().unwrap().to_string();
+    let host = format!("crm.localhost:{port}");
+    let main = s.session().await;
+    let at_app = |path: &str| s.http.get(format!("{}{path}", s.gw)).header("host", &host);
+    let location = |r: &reqwest::Response| r.headers()["location"].to_str().unwrap().to_string();
+
+    // step 1: a page with no session at the host of the application goes to the gateway
+    let r = at_app("/deals?x=1")
+        .header("accept", "text/html")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 303);
+    let to_gateway = location(&r);
+    assert_eq!(
+        to_gateway,
+        format!("http://localhost:{port}/_frame/app?to=http%3A%2F%2Fcrm.localhost%3A{port}%2Fdeals%3Fx%3D1")
+    );
+    // a request of a script gets a plain refusal, and no way in
+    let r = at_app("/api/deals").send().await.unwrap();
+    assert_eq!(r.status(), 401);
+
+    // step 2: the gateway knows the person and gives a code for this application
+    let step2 = to_gateway.replace(&format!("http://localhost:{port}"), &s.gw);
+    let r = s.http.get(&step2).send().await.unwrap();
+    assert_eq!(
+        (r.status().as_u16(), location(&r).as_str()),
+        (303, "/signin"),
+        "no session"
+    );
+    let r = s
+        .http
+        .get(&step2)
+        .header("cookie", &main)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 303);
+    let to_app = location(&r);
+    let prefix = format!("http://{host}/_dolton/enter?code=");
+    assert!(
+        to_app.starts_with(&prefix) && to_app.ends_with("&to=%2Fdeals%3Fx%3D1"),
+        "{to_app}"
+    );
+    // an address that is no application of this gateway gets no code
+    for other in [
+        "http%3A%2F%2Fevil.example%2F",
+        "http%3A%2F%2Fcrm.evil.example%2F",
+        "https%3A%2F%2Fcrm.localhost%2F",
+    ] {
+        let r = s
+            .http
+            .get(format!("{}/_frame/app?to={other}", s.gw))
+            .header("cookie", &main)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 400, "{other}");
+    }
+
+    // step 3: the code for the cookie of this application, one time
+    let enter = to_app.replace(&format!("http://{host}"), "");
+    let r = at_app(&enter).send().await.unwrap();
+    assert_eq!(
+        (r.status().as_u16(), location(&r).as_str()),
+        (303, "/deals?x=1")
+    );
+    let set = r.headers()["set-cookie"].to_str().unwrap().to_string();
+    assert!(
+        set.starts_with("dolton_app=") && set.contains("HttpOnly") && set.contains("SameSite=Lax"),
+        "{set}"
+    );
+    let app_cookie = set.split(';').next().unwrap().to_string();
+    assert!(
+        !app_cookie.contains(main.split('=').nth(1).unwrap()),
+        "not the session of the gateway"
+    );
+    let r = at_app(&enter).send().await.unwrap();
+    assert_eq!(r.status(), 403, "a code works one time");
+
+    // the person is in: the team's machine gets a pass of that person and the host
+    let r = at_app("/deals?x=1")
+        .header("cookie", format!("theme=dark; {app_cookie}; {main}"))
+        .header("x-forwarded-user", "intruder")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let v: Value = r.json().await.unwrap();
+    assert_eq!(v["path"], "/deals");
+    assert_eq!(
+        (v["who"]["kind"].as_str(), v["who"]["name"].as_str()),
+        (Some("person"), Some("yara"))
+    );
+    assert_eq!(v["who"]["forwarded_host"], host.as_str());
+    assert!(
+        v["who"]["forwarded_user"].is_null(),
+        "only the team's machine says who asks"
+    );
+    // neither session reaches the team's machine or the application
+    assert_eq!(v["who"]["cookie"], "theme=dark");
+
+    // the cookie is of this application only
+    let r = s
+        .http
+        .get(format!("{}/", s.gw))
+        .header("host", format!("wiki.localhost:{port}"))
+        .header("cookie", &app_cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    // at the gateway's own host it is no session
+    let r = s
+        .http
+        .get(format!("{}/api/business", s.gw))
+        .header("cookie", &app_cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+
+    // a write from another site is refused; one of the application's own page passes
+    let post = |origin: &str| {
+        s.http
+            .post(format!("{}/api/deals", s.gw))
+            .header("host", &host)
+            .header("cookie", &app_cookie)
+            .header("origin", origin.to_string())
+            .send()
+    };
+    assert_eq!(post("https://evil.example").await.unwrap().status(), 403);
+    assert_eq!(post(&format!("http://{host}")).await.unwrap().status(), 200);
+
+    // an agent's token opens no application
+    let r = at_app("/").bearer_auth(&s.builder).send().await.unwrap();
+    assert_eq!(r.status(), 403);
+    let v: Value = r.json().await.unwrap();
+    assert_eq!(v["code"], "agent_token");
+
+    // at the gateway's own host a client cannot name the host of an application
+    let r = s
+        .http
+        .get(format!("{}/api/business", s.gw))
+        .header("cookie", &main)
+        .header("x-forwarded-host", &host)
+        .send()
+        .await
+        .unwrap();
+    let v: Value = r.json().await.unwrap();
+    assert!(v["who"]["forwarded_host"].is_null(), "{v}");
 }

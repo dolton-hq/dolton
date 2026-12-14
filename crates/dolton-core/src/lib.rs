@@ -14,3 +14,16 @@ pub mod pass;
 /// The mark of Dolton as an SVG picture: what a browser shows in the tab of a page
 /// (`GET /favicon.ico` of the workspace service and of the gateway).
 pub const MARK_SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-1 -4 22 22\" shape-rendering=\"crispEdges\"><path fill=\"#F26A10\" d=\"M0 0h10v2h-10zM0 2h4v2h-4zM8 2h4v2h-4zM0 4h4v2h-4zM8 4h4v2h-4zM0 6h4v2h-4zM8 6h4v2h-4zM0 8h4v2h-4zM8 8h4v2h-4zM0 10h4v2h-4zM8 10h4v2h-4zM0 12h10v2h-10zM14 12h6v2h-6z\"/></svg>";
+
+/// True for the name of an installed application: small letters, digits and `-`, a
+/// letter first, no `-` last, 40 characters at most. It is a label of a host name and a
+/// part of the names of its containers.
+pub fn is_app_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 40
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && !name.ends_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}

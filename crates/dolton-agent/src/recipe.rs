@@ -184,13 +184,7 @@ pub fn name_of(source: &str) -> String {
 
 /// True for a name of an application or of a second container.
 pub fn is_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 40
-        && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && !name.ends_with('-')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    dolton_core::is_app_name(name)
 }
 
 fn is_setting(name: &str) -> bool {
