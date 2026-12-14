@@ -1,0 +1,43 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/miniflux/v2",
+  "title": "Miniflux",
+  "about": "A minimalist, opinionated web feed reader for RSS, Atom and JSON feeds.",
+  "licence": "Apache-2.0",
+  "image": "miniflux/miniflux:latest",
+  "port": 8080,
+  "settings": {
+    "ADMIN_PASSWORD": "{secret:admin}",
+    "ADMIN_USERNAME": "admin",
+    "AUTH_PROXY_HEADER": "X-Forwarded-User",
+    "AUTH_PROXY_USER_CREATION": "1",
+    "BASE_URL": "{address}",
+    "CREATE_ADMIN": "1",
+    "DATABASE_URL": "postgres://miniflux:{secret:db}@db/miniflux?sslmode=disable",
+    "LISTEN_ADDR": "0.0.0.0:8080",
+    "RUN_MIGRATIONS": "1",
+    "TRUSTED_REVERSE_PROXY_NETWORKS": "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8"
+  },
+  "health": "/healthcheck",
+  "people": "header",
+  "person_header": "X-Forwarded-User",
+  "api": {
+    "about": "Miniflux REST API under /v1, JSON in and out, as the admin user. Feeds: GET /v1/feeds, POST /v1/feeds {\"feed_url\":\"https://...\",\"category_id\":1} (category_id required), GET/PUT/DELETE /v1/feeds/{id}, PUT /v1/feeds/{id}/refresh, PUT /v1/feeds/refresh, GET /v1/feeds/{id}/entries. Categories: GET /v1/categories, POST /v1/categories {\"title\":\"News\"}, PUT/DELETE /v1/categories/{id}. Entries: GET /v1/entries?status=unread&limit=50&order=published_at&direction=desc&search=..., GET /v1/entries/{id}, PUT /v1/entries {\"entry_ids\":[1,2],\"status\":\"read\"}, PUT /v1/entries/{id}/bookmark (toggle star). Discovery: POST /v1/discover {\"url\":\"https://site\"}. OPML: GET /v1/export, POST /v1/import (OPML body). Users: GET /v1/me, GET /v1/users. Writes need Content-Type: application/json.",
+    "try": "/v1/me",
+    "auth": "Basic admin:{secret:admin}"
+  },
+  "with": [
+    {
+      "name": "db",
+      "image": "postgres:18",
+      "settings": {
+        "POSTGRES_DB": "miniflux",
+        "POSTGRES_PASSWORD": "{secret:db}",
+        "POSTGRES_USER": "miniflux"
+      },
+      "data": [
+        "/var/lib/postgresql"
+      ]
+    }
+  ]
+}

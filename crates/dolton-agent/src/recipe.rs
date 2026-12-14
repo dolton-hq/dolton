@@ -35,10 +35,24 @@ pub const START_SECONDS: u32 = 300;
 const START_LEAST: u32 = 120;
 
 /// The store that this program holds: the recipes of its release.
-const HELD: &[(&str, &str)] = &[(
-    "every-app/open-seo",
-    include_str!("../../../recipes/every-app/open-seo.json"),
-)];
+const HELD: &[(&str, &str)] = &[
+    (
+        "every-app/open-seo",
+        include_str!("../../../recipes/every-app/open-seo.json"),
+    ),
+    (
+        "miniflux/v2",
+        include_str!("../../../recipes/miniflux/v2.json"),
+    ),
+    (
+        "sissbruecker/linkding",
+        include_str!("../../../recipes/sissbruecker/linkding.json"),
+    ),
+    (
+        "tiddlywiki/tiddlywiki5",
+        include_str!("../../../recipes/tiddlywiki/tiddlywiki5.json"),
+    ),
+];
 
 fn slash() -> String {
     "/".into()

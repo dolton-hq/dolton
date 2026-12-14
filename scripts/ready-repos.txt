@@ -2,12 +2,21 @@
 # The store of Dolton holds none of them: the coding agent of the computer studies each one.
 # One link a line. They are open-source applications that many teams know, of different
 # kinds: with and without a ready image, with and without a database, with and without a
-# way to take the person from a proxy.
-https://github.com/sissbruecker/linkding
-https://github.com/TiddlyWiki/TiddlyWiki5
+# way to take the person from a proxy. An application that passes with its tools moves
+# to the store (the folder recipes), and another one takes its place here.
 https://github.com/usememos/memos
 https://github.com/louislam/uptime-kuma
-https://github.com/miniflux/v2
 https://github.com/dgtlmoon/changedetection.io
 https://github.com/excalidraw/excalidraw
 https://github.com/twentyhq/twenty
+https://github.com/gethomepage/homepage
+https://github.com/Stirling-Tools/Stirling-PDF
+https://github.com/go-vikunja/vikunja
+https://github.com/mealie-recipes/mealie
+https://github.com/kanboard/kanboard
+https://github.com/FreshRSS/FreshRSS
+https://github.com/plankanban/planka
+https://github.com/umami-software/umami
+https://github.com/BookStackApp/BookStack
+https://github.com/actualbudget/actual
+https://github.com/wallabag/wallabag

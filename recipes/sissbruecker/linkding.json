@@ -1,0 +1,24 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/sissbruecker/linkding",
+  "title": "linkding",
+  "about": "A self-hosted bookmark manager with tags, search, archiving and sharing.",
+  "licence": "MIT",
+  "image": "sissbruecker/linkding:latest",
+  "port": 9090,
+  "data": [
+    "/etc/linkding/data"
+  ],
+  "settings": {
+    "LD_AUTH_PROXY_USERNAME_HEADER": "HTTP_X_FORWARDED_USER",
+    "LD_CSRF_TRUSTED_ORIGINS": "{address}",
+    "LD_ENABLE_AUTH_PROXY": "True"
+  },
+  "health": "/health",
+  "people": "header",
+  "person_header": "X-Forwarded-User",
+  "api": {
+    "about": "REST API under /api/, JSON, paginated with ?limit=&offset= (results in 'results', next page link in 'next'). The person comes from the trusted proxy header (session auth). Bookmarks: GET /api/bookmarks/?q=<search> lists bookmarks that are not archived; GET /api/bookmarks/archived/ lists archived ones; GET /api/bookmarks/<id>/ gets one; GET /api/bookmarks/check/?url=<url> says whether a URL is already bookmarked and returns its metadata; POST /api/bookmarks/ creates one with body {\"url\": \"https://...\", \"title\": \"\", \"description\": \"\", \"notes\": \"\", \"is_archived\": false, \"unread\": false, \"shared\": false, \"tag_names\": [\"a\", \"b\"]} (only url is required); PATCH or PUT /api/bookmarks/<id>/ updates; POST /api/bookmarks/<id>/archive/ and /unarchive/; DELETE /api/bookmarks/<id>/. Tags: GET /api/tags/, POST /api/tags/ with {\"name\": \"...\"}. GET /api/user/profile/ gives the user's settings. Writes (POST, PUT, PATCH, DELETE) go through Django CSRF protection with session auth: first make a GET to a page to get the csrftoken cookie, then send it back as the cookie and in the X-CSRFToken header, with a Referer or Origin of the application's own address.",
+    "try": "/api/bookmarks/"
+  }
+}

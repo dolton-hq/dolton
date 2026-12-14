@@ -10,11 +10,13 @@ Dolton the link of a repository on GitHub, each one tried with real containers.
   6. the person sets the permissions and the keys with ease
 
   python3 scripts/ready-check.py                 # all parts
-  python3 scripts/ready-check.py one any team    # some parts only
+  python3 scripts/ready-check.py one store any team    # some parts only
 
 The parts:
   one    one person on this computer, with an application that the store of Dolton
          holds (OpenSEO): steps 1, 3, 5 and 6
+  store  each other application that the store holds (the folder recipes): it installs
+         with no study, its door answers, and the agents have the tools that its recipe names
   any    repositories that the store does not hold, each studied by the coding agent of
          this computer: step 2. The list is scripts/ready-repos.txt. It uses the plan of
          the person's coding agent.
@@ -249,6 +251,45 @@ def part_one():
         check(3, "`dolton remove` takes it out, and its containers go", code == 0 and gone, out[-300:])
     finally:
         ws.dolton("remove", "open-seo", "--data", most=120)
+        ws.end()
+
+
+def part_store():
+    print("== store: each application that the store of Dolton holds ==", flush=True)
+    ws = Workspace()
+    if not check(1, "a workspace starts on this computer", ws.up, ws.why):
+        return
+    try:
+        agent = Agent(ws.base, "claude-code", "claude-code")
+        for file in sorted((HERE / "recipes").glob("*/*.json")):
+            recipe = as_json(file.read_text())
+            source = recipe.get("source", "")
+            if source.endswith("/open-seo"):
+                continue  # the part `one` tries it, with more steps
+            title = recipe.get("title", source)
+            images = [recipe.get("image")] + [w.get("image") for w in recipe.get("with", [])]
+            on_disk = all(docker("image", "inspect", "-f", "{{.Id}}", i) for i in images if i) and not recipe.get("build")
+            code, out, secs = ws.dolton("install", "https://" + source, "--yes", most=1500)
+            _, text, _ = http("GET", ws.base + "/api/installs")
+            mine = [i for i in as_json(text).get("installs", []) if i.get("source") == source]
+            name = mine[0]["name"] if mine else source.split("/")[-1]
+            parts = (mine[0].get("seconds") or {}) if mine else {}
+            own, app = parts.get("dolton"), parts.get("application")
+            check(1, f"{title}: `dolton install` from the store ends well, with no study by an agent ({round(secs)} s: Dolton {own if own is None else round(own)}, its own start {app if app is None else round(app)})",
+                  code == 0 and "studies the repository" not in out, out[-400:])
+            if on_disk:
+                check(1, f"{title}: Dolton adds at most {BAR_KNOWN_S} seconds", own is not None and own <= BAR_KNOWN_S, own)
+            status, _, _ = http("GET", ws.base + recipe.get("health", "/"), headers={"Host": host_of(ws.base, name)})
+            check(3, f"{title}: its door for people answers", 0 < status < 400, status)
+            if recipe.get("tools") or recipe.get("api"):
+                said, refused = agent.call("app", {"tab": mine[0].get("title", title) if mine else title, "why": "the readiness check reads the tools"})
+                good = not refused and (recipe.get("tools") or "get" in said)
+                check(5, f"{title}: the agents have its tools", good, (mine[0].get("tools_why") if mine else "") or said[:300])
+                if recipe.get("api") and good:
+                    said, refused = agent.call("app", {"tab": mine[0].get("title", title), "tool": "get", "arguments": {"path": recipe["api"]["try"]}, "why": "the readiness check reads through the API"})
+                    check(5, f"{title}: an agent reads through its API", not refused and said.startswith("HTTP 2"), said[:200])
+            ws.dolton("remove", name, "--data", most=180)
+    finally:
         ws.end()
 
 
@@ -537,7 +578,7 @@ STEPS = {1: "the person types the line", 2: "the coding agent studies the reposi
 
 
 def main():
-    parts = [a for a in sys.argv[1:] if a in ("one", "any", "team")] or ["one", "any", "team"]
+    parts = [a for a in sys.argv[1:] if a in ("one", "store", "any", "team")] or ["one", "store", "any", "team"]
     if not BIN.exists():
         print(f"ready-check: no program at {BIN}: cargo build -p dolton-agent", file=sys.stderr)
         return 2
@@ -545,7 +586,7 @@ def main():
         print("ready-check: Docker does not answer", file=sys.stderr)
         return 2
     for part in parts:
-        {"one": part_one, "any": part_any, "team": part_team}[part]()
+        {"one": part_one, "store": part_store, "any": part_any, "team": part_team}[part]()
     print()
     print(f"The score, by step ({' '.join(parts)}):")
     for step, what in STEPS.items():
