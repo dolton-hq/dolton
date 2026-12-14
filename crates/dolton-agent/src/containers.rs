@@ -122,8 +122,8 @@ impl Plan {
                 || one
                     .cname
                     .strip_prefix(&format!("{main}-"))
-                    .is_some_and(dolton_core::is_app_name);
-            if !ours || !dolton_core::is_app_name(&one.alias) {
+                    .is_some_and(dolton_core::is_service_name);
+            if !ours || !dolton_core::is_service_name(&one.alias) {
                 bail!("{:?} is no container of {}", one.cname, self.name);
             }
             if !(plain(&one.image, "._-/:@") || (one.image.is_empty() && self.build.is_some())) {

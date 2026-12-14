@@ -27,3 +27,15 @@ pub fn is_app_name(name: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
+
+/// True when `name` is the name of one container of an application for its other
+/// containers, as a Compose file names a service: small letters, digits, `-` and `_`,
+/// at most 40 characters, a letter or a digit first.
+pub fn is_service_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 40
+        && name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}

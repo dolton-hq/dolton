@@ -356,8 +356,10 @@ impl Recipe {
         if title.is_empty() || title.chars().count() > 60 || title.contains(['\n', '\r']) {
             bail!("the recipe needs a title of 60 characters at most");
         }
-        if self.about.chars().count() > 300 || self.licence.chars().count() > 60 {
-            bail!("the recipe says too much in `about` or `licence`");
+        if self.about.chars().count() > 300 || self.licence.chars().count() > 120 {
+            bail!(
+                "the recipe says too much: `about` has 300 characters at most, and `licence` 120"
+            );
         }
         match (&self.build, self.image.is_empty()) {
             (None, true) => bail!("the recipe names no image and no build"),
@@ -491,7 +493,9 @@ impl Recipe {
         }
         let mut names = std::collections::BTreeSet::new();
         for w in &self.with {
-            if !is_name(&w.name) || !names.insert(&w.name) {
+            // (the name of a service in a Compose file: an application calls its other
+            // containers by these names, and many have a `_`)
+            if !dolton_core::is_service_name(&w.name) || !names.insert(&w.name) {
                 bail!(
                     "{:?} is no name of a container, or the recipe has it two times",
                     w.name

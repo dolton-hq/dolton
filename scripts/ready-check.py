@@ -348,7 +348,7 @@ def part_any():
                         row["tools"] = 0
                         row["why"] = said[:200]
             else:
-                row["why"] = " ".join(out.strip().splitlines()[-3:])[:400]
+                row["why"] = " ".join(out.strip().splitlines()[-14:])[-1500:]
             rows.append(row)
             print(f"     {link}: {'in the workspace' if row['installed'] else 'NOT installed'} after {row['seconds']} s"
                   f"{' (study ' + str(row['study_seconds']) + ' s)' if row['study_seconds'] is not None else ''}, door {'yes' if row['door'] else 'no'}, "

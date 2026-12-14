@@ -57,7 +57,8 @@ does not have (`data`, `keys`, `tools`, `with`, `person_header`, `command`).
 4. **Data.** Each folder of the container that must stay after a restart (a SQLite file,
    uploads) goes into `data`, as a whole path. Dolton gives each one a volume.
 5. **Other containers.** A database or a cache that the application needs goes into
-   `with`. The application reaches it under its `name` as the host name (`db:5432`).
+   `with`. The application reaches it under its `name` as the host name (`db:5432`):
+   small letters, digits, `-` and `_`. At most 14 such containers.
    Use the image and the version that the project's own Compose file uses.
 6. **Settings.** Only what the application needs to start right behind a proxy. In a
    value you can write `{host}` (the host name at which people open the application),
