@@ -1,5 +1,6 @@
 # A team of several people on a server of its own: the frame (who is in the team), the
-# gateway (the sign-in of each person and each agent) and the team's service, in three
+# gateway (the sign-in of each person and each agent), the team's service, and the runner
+# (it starts the applications that the team installs from a repository), in four
 # containers. `sh scripts/self-host.sh up` makes the keys and the secrets, writes them to
 # selfhost.local/env (mode 600, not in git) and starts this file with them.
 #

@@ -14,8 +14,13 @@
 # once in a browser. An agent
 # is connected by its person, from the app or from the agent's program.
 #
-# --domain <name> gives the team HTTPS at that name: Caddy (a fourth container) gets the
+# The team has four containers: the frame, the gateway, the team's service and the runner.
+# The runner starts the applications that the team installs from a repository (dolton
+# install <GitHub link>): it is the one part that holds the socket of Docker.
+#
+# --domain <name> gives the team HTTPS at that name: Caddy (a fifth container) gets the
 # certificate by itself. The name must point to this server, with ports 80 and 443 open.
+# An installed application answers at <its name>.<name>: point *.<name> to this server too.
 # --url is the address that people and agents use when you put your own HTTPS in front
 # of the gateway's port instead (a reverse proxy, or a tunnel such as Tailscale). With
 # neither, the address is this server only: http://127.0.0.1:8090.
