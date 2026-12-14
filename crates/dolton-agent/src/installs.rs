@@ -137,6 +137,14 @@ fn base(h: &Http) -> String {
     }
 }
 
+/// The host name at which people open an application, with its port.
+pub fn host_for(h: &Http, name: &str) -> String {
+    let address = crate::door::address_for(&base(h), name);
+    address
+        .split_once("://")
+        .map_or(address.clone(), |(_, a)| a.to_string())
+}
+
 /// Where the container of the application answers, for the service.
 fn inside(name: &str, kept: &Kept, r: &Recipe) -> String {
     if crate::hosted::get().is_some() {

@@ -132,8 +132,11 @@ struct Inner {
     /// http on this computer is allowed (a test, a product on this computer).
     local: bool,
     /// The containers of the applications that Dolton installed (`host:port`): plain
-    /// http to them is allowed, and to no other address that is not public.
-    inside: Arc<Mutex<std::collections::HashSet<String>>>,
+    /// http to them is allowed, and to no other address that is not public. With each
+    /// one, the host name at which people open the application: Dolton names that host
+    /// in its requests, as the door for people does (an application can refuse a
+    /// request that names another host).
+    inside: Arc<Mutex<HashMap<String, String>>>,
     pending: Mutex<HashMap<String, Pending>>,
     /// The MCP session of each person in each connector app at its product, in memory.
     sessions: Mutex<HashMap<(String, String), Option<String>>>,
@@ -298,9 +301,10 @@ impl Signins {
     /// The service may reach the container of an installed application at `address`
     /// (`http://<host>:<port>`, with or without a path). Dolton started that container
     /// itself, so the address is no choice of a person or an agent.
-    pub fn allow_inside(&self, address: &str) {
+    /// `host`: the host name of the application for people; empty: not known yet.
+    pub fn allow_inside(&self, address: &str, host: &str) {
         if let Some(n) = Self::netloc(address) {
-            self.0.inside.lock().unwrap().insert(n);
+            self.0.inside.lock().unwrap().insert(n, host.to_string());
         }
     }
 
@@ -425,7 +429,7 @@ impl Signins {
             .redirects(0)
             .user_agent("Dolton")
             .resolver(move |n: &str| {
-                let own = inside.lock().unwrap().contains(n);
+                let own = inside.lock().unwrap().contains_key(n);
                 dolton_core::outbound::resolve(n, local || own)
             })
             .build()
@@ -436,7 +440,7 @@ impl Signins {
     fn checked(&self, url: &str) -> Result<String> {
         let u = url::Url::parse(url.trim()).map_err(|_| anyhow!("{url:?} is no address"))?;
         let here = matches!(u.host_str(), Some("127.0.0.1") | Some("localhost"));
-        let own = Self::netloc(url).is_some_and(|n| self.0.inside.lock().unwrap().contains(&n));
+        let own = Self::netloc(url).is_some_and(|n| self.0.inside.lock().unwrap().contains_key(&n));
         match u.scheme() {
             "https" => {}
             "http" if (self.0.local && here) || own => {}
@@ -948,6 +952,12 @@ impl Signins {
         }
         if let Some(s) = session {
             headers.push(("Mcp-Session-Id", s.to_string()));
+        }
+        // the container of an installed application: the request names the host of the
+        // application for people
+        let host = Self::netloc(url).and_then(|n| self.0.inside.lock().unwrap().get(&n).cloned());
+        if let Some(h) = host.filter(|h| !h.is_empty()) {
+            headers.push(("Host", h));
         }
         self.request(
             "POST",

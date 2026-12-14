@@ -319,20 +319,171 @@ def part_any():
           ", ".join(r["link"].split("/")[-1] for r in rows if not r["tools"]))
 
 
+def cookie_of(head):
+    """The cookie that an answer sets, as a request sends it back."""
+    value = head.get("Set-Cookie") or head.get("set-cookie") or ""
+    return value.split(";")[0]
+
+
+class Team:
+    """A team on a server of this computer: the Compose project of scripts/self-host.sh,
+    with this code, in folders and at a port of its own."""
+
+    def __init__(self, port):
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="dolton-ready-team-"))
+        self.port = port
+        self.base = f"http://127.0.0.1:{port}"
+        self.env = dict(os.environ, COMPOSE_PROJECT_NAME="dolton-ready-check", DOLTON_SELFHOST_DIR=str(self.tmp / "settings"), DOLTON_BUILD="1")
+
+    def host(self, *args, most=3000):
+        return run(["sh", str(HERE / "scripts" / "self-host.sh"), *args], self.env, most)
+
+    def sign_in(self, out):
+        """The session of the person whose one-time link `out` holds."""
+        links = re.findall(r"http[^ \n]*enter\?code=[^ \n]*", out)
+        if not links:
+            return ""
+        _, _, head = http("GET", links[-1])
+        return cookie_of(head)
+
+    def person(self, cookie):
+        return {"Cookie": cookie, "Origin": self.base}
+
+    def agent(self, cookie, name, program):
+        _, text, _ = http("POST", self.base + "/_frame/agents", {"name": name, "role": "the readiness check", "vendor": "other"}, self.person(cookie))
+        token = as_json(text).get("token", "")
+        return Agent(self.base, name, program, token) if token else None
+
+    def open_app(self, name, cookie):
+        """A person opens the host of an application in a browser: the status and the
+        body of the last answer, and how many answers it took."""
+        host = {"Host": f"{name}.localhost:{self.port}", "Accept": "text/html"}
+        status, body, head = http("GET", self.base + "/", headers=host)
+        steps = 1
+        app_cookie = ""
+        while status in (302, 303, 307) and steps < 6:
+            to = head.get("Location") or head.get("location") or ""
+            path = "/" + to.split("://", 1)[-1].split("/", 1)[-1] if "://" in to else to
+            at_app = f"{name}.localhost" in to or not "://" in to
+            headers = dict(host) if at_app else {}
+            if at_app and app_cookie:
+                headers["Cookie"] = app_cookie
+            if not at_app and cookie:
+                headers["Cookie"] = cookie
+            status, body, head = http("GET", self.base + path, headers=headers)
+            app_cookie = cookie_of(head) or app_cookie
+            steps += 1
+        return status, body, steps
+
+    def end(self):
+        compose = ["docker", "compose", "-f", str(HERE / "docker-compose.team.yml"), "--env-file", str(self.tmp / "settings" / "env"), "--profile", "https"]
+        if (self.tmp / "settings" / "env").exists():
+            run([*compose, "down", "-v"], self.env, 300)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
 def part_team():
     print("== team: a team on a server, two people and their agents ==", flush=True)
-    script = HERE / "scripts" / "ready-team.sh"
-    if not script.exists():
-        no(4, "the check of a team on a server is not written (scripts/ready-team.sh)")
-        return
-    code, out, secs = run(["sh", str(script)], most=3600)
-    for line in out.splitlines():
-        m = re.match(r"(ok|NOT)\s+\[(\d)\] (.*)", line)
-        if m:
-            (ok if m.group(1) == "ok" else no)(int(m.group(2)), m.group(3))
-    if code != 0 and not any(s == 4 for s, _ in found):
-        no(4, f"the check of a team ended early: {' '.join(out.strip().splitlines()[-3:])[:400]}")
-    numbers["team_seconds"] = round(secs)
+    team = Team(int(os.environ.get("DOLTON_READY_PORT", "8098")))
+    name = "open-seo"
+    try:
+        code, out, secs = team.host("up", "--owner", "ana", "--owner-name", "Ana Reyes", "--name", "Northwind Studio", "--port", str(team.port))
+        numbers["team_start_seconds"] = round(secs)
+        if not check(4, "a team starts on a server with scripts/self-host.sh", code == 0, out[-500:]):
+            return
+        runner = docker("ps", "--filter", "label=com.docker.compose.project=dolton-ready-check", "--filter", "label=com.docker.compose.service=runner", "--format", "{{.Status}}")
+        check(4, "the server has a runner", runner.startswith("Up"), runner or "no container of the runner")
+        mounts = docker("inspect", "-f", "{{range .Mounts}}{{.Source}} {{end}}", "dolton-ready-check-team-1")
+        check(4, "the service of the team holds no socket of Docker", "docker.sock" not in mounts, mounts)
+        ana = team.sign_in(out)
+        _, out, _ = team.host("person", "ben", "Ben Okafor")
+        ben = team.sign_in(out)
+        if not check(4, "the owner and a second person sign in", bool(ana) and bool(ben)):
+            return
+        ana_agent = team.agent(ana, "claude-code", "claude-code")
+        ben_agent = team.agent(ben, "codex", "codex")
+        if not check(5, "each person connects an agent", bool(ana_agent) and bool(ben_agent)):
+            return
+
+        # step 1 on a team: the owner tells their agent, and the agent asks
+        said, refused = ana_agent.call("setup", {"install": KNOWN})
+        check(1, "an agent asks for the application of a repository with one call, and the install waits for an owner", not refused and "waits for the yes of an owner" in said, said[:300])
+        status, text, _ = http("GET", team.base + "/api/installs", headers=team.person(ben))
+        check(4, "each person of the team reads what waits and what will run", status == 200 and KNOWN.replace("https://", "") in text and "waits" in text, text[:200])
+        status, text, _ = http("POST", f"{team.base}/api/installs/{name}", {"yes": True}, team.person(ben))
+        check(6, "a member cannot say yes to an install", status >= 400 and "owner" in text, f"{status} {text[:200]}")
+        status, text, _ = http("POST", f"{team.base}/api/installs/{name}", {"yes": True}, {"Authorization": ana_agent.headers.get("authorization", ""), "Origin": team.base})
+        state, _ = wait_state(team.base, name, ("waits",), 3, team.person(ana))
+        check(6, "an agent cannot say yes to an install", status >= 400 and state.get("state") == "waits", f"{status} {text[:200]}")
+        status, text, _ = http("POST", f"{team.base}/api/installs/{name}", {"yes": True}, team.person(ana))
+        check(6, "the owner says yes with one request of the page", status == 200, f"{status} {text[:300]}")
+        start = time.time()
+        state, _ = wait_state(team.base, name, ("on", "failed"), 1500, team.person(ana))
+        secs = time.time() - start
+        numbers["team_install_seconds"] = round(secs)
+        if not check(3, f"the runner of the server starts the application ({round(secs)} seconds after the yes)", state.get("state") == "on", state.get("why", state)):
+            print(docker("logs", "--tail", "30", "dolton-ready-check-runner-1"))
+            return
+
+        # step 4: each person has it, with no step
+        status, body, steps = team.open_app(name, ben)
+        check(4, "the second person opens the application at its host name, with the sign-in of Dolton and no other step", status == 200 and "html" in body.lower(), f"{status} after {steps} answers: {body[:200]}")
+        status, body, steps = team.open_app(name, "")
+        check(4, "a visitor with no sign-in gets no page of the application", not (status == 200 and "openseo" in body.lower().replace(" ", "")) or "one-time link" in body, f"{status}: {body[:200]}")
+        status, body, _ = http("GET", team.base + "/", headers={"Host": f"{name}.localhost:{team.port}", "Authorization": ben_agent.headers.get("authorization", "")})
+        check(4, "the token of an agent opens no page of the application", status != 200, f"{status}: {body[:120]}")
+
+        # step 5: the agent of each person uses it
+        _, text, _ = http("GET", team.base + "/api/applications", headers=team.person(ana))
+        apps = [a for a in as_json(text).get("applications", []) if (a.get("installed") or {}).get("name") == name]
+        app = apps[0] if apps else {}
+        title = app.get("title", "OpenSEO")
+        said, refused = ben_agent.call("app", {"tab": title, "why": "the readiness check reads the tools"})
+        check(5, "the agent of the second person has the tools of the application, with no new connection", not refused and "project" in said.lower(), said[:300])
+        said, refused = ben_agent.call("app", {"tab": title, "tool": "list_projects", "arguments": {}, "why": "the readiness check reads the projects"})
+        check(5, "that agent calls a tool of the application", not refused and "is Read" not in said, said[:300])
+
+        # step 6: permissions and keys
+        status, text, _ = http("POST", team.base + "/api/applications", {"access": {"id": app.get("id"), "agent": "codex", "level": "read"}}, team.person(ana))
+        said, _ = ben_agent.call("app", {"tab": title, "tool": "create_project", "arguments": {"name": "ready-check", "domain": "example.com"}, "why": "the readiness check tries a change"})
+        check(6, "the owner sets an agent to Read, and from the next call it changes nothing", status == 200 and "Read" in said, f"{status} {said[:300]}")
+        secret = "sk-ready-check-" + os.urandom(6).hex()
+        status, text, _ = http("POST", f"{team.base}/api/installs/{name}", {"keys": {"OPENROUTER_API_KEY": secret}}, team.person(ben))
+        check(6, "a member cannot set a key", status >= 400, f"{status} {text[:200]}")
+        status, text, _ = http("POST", f"{team.base}/api/installs/{name}", {"keys": {"OPENROUTER_API_KEY": secret}}, team.person(ana))
+        state, secs = wait_state(team.base, name, ("on", "failed"), 900, team.person(ana))
+        check(6, f"the owner sets a key, and the application runs again with it (after {round(secs)} seconds)", status == 200 and state.get("state") == "on" and docker("exec", "dolton-" + name, "printenv", "OPENROUTER_API_KEY") == secret, state.get("why", text[:200]))
+        _, text, _ = http("GET", team.base + "/api/installs", headers=team.person(ben))
+        said, _ = ben_agent.call("app", {"tab": title, "why": "the readiness check reads the tools"})
+        check(6, "no person and no agent reads the value of the key", secret not in text and secret not in said)
+
+        # the server stops and starts: the application is there again for each person
+        team.host("down", most=300)
+        code, out, _ = team.host("up", "--port", str(team.port))
+        good = False
+        for _ in range(90):
+            status, body, _ = team.open_app(name, ben)
+            if status == 200 and "html" in body.lower():
+                good = True
+                break
+            time.sleep(2)
+        check(4, "after a stop and a start of the server, the second person opens the application again", code == 0 and good, f"{status}: {body[:200]}")
+
+        status, text, _ = http("DELETE", f"{team.base}/api/installs/{name}?data=1", headers=team.person(ana))
+        gone = False
+        for _ in range(60):
+            if not docker("ps", "-aq", "--filter", f"label=dolton.app={name}"):
+                gone = True
+                break
+            time.sleep(1)
+        check(3, "the owner takes the application out, and the runner removes its containers", status == 200 and gone, f"{status} {text[:200]}")
+    finally:
+        for cid in docker("ps", "-aq", "--filter", f"label=dolton.app={name}").split():
+            docker("rm", "-f", cid)
+        for vol in docker("volume", "ls", "-q", "--filter", f"label=dolton.app={name}").split():
+            docker("volume", "rm", vol)
+        team.end()
+        docker("network", "rm", "dolton-" + name)
 
 
 STEPS = {1: "the person types the line", 2: "the coding agent studies the repository", 3: "the application is in Dolton",

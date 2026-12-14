@@ -68,9 +68,30 @@ services:
       DALTON_PASS_KEY: ${DOLTON_PASS_KEY:?run scripts/self-host.sh up}
       DOLTON_GATEWAY_URL: http://gateway:8090
       DOLTON_WORK_SECRET: ${DOLTON_WORK_SECRET:?run scripts/self-host.sh up}
+      # the runner asks the team for its work with this key
+      DOLTON_RUNNER_KEY: ${DOLTON_RUNNER_KEY:?run scripts/self-host.sh up}
     volumes:
       - team_data:/data
     networks: [private]
+    restart: unless-stopped
+
+  # The runner: it starts the containers of the applications that the team installs from
+  # a repository (dolton install <GitHub link>). It is the one part that holds the socket
+  # of Docker. It does what the team's service plans, after the yes of an owner, and it
+  # is reached from nowhere: it asks the team for its work.
+  runner:
+    image: ${DOLTON_WORKSPACE_IMAGE:-ghcr.io/dolton-hq/dolton-workspace:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["dolton-agent", "runner", "http://team:8080"]
+    user: root
+    environment:
+      DOLTON_RUNNER_KEY: ${DOLTON_RUNNER_KEY:?run scripts/self-host.sh up}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [private]
+    depends_on: [team]
     restart: unless-stopped
 
   # HTTPS for a domain of your own (self-host.sh up --domain <name>): Caddy gets the

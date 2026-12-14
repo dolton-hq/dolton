@@ -75,6 +75,8 @@ case "$cmd" in
       set_var DOLTON_WORK_SECRET pending
       echo "the settings are in $env (mode 600)"
     fi
+    # the key of the runner (a team that started before the runner gets it now)
+    [ -n "$(get_var DOLTON_RUNNER_KEY)" ] || set_var DOLTON_RUNNER_KEY "$(secret)$(secret)"
     # a domain given at a later start: HTTPS from now on
     if [ -n "$domain" ]; then
       set_var DOLTON_DOMAIN "$domain"
@@ -105,7 +107,7 @@ case "$cmd" in
       set_var DOLTON_WORK_SECRET "$(compose exec -T gateway cat /tmp/work.secret)"
       compose exec -T gateway rm -f /tmp/work.secret
     fi
-    compose up -d team
+    compose up -d team runner
     if [ -n "$(get_var DOLTON_DOMAIN)" ]; then
       compose --profile https up -d https
       echo "HTTPS: Caddy asks for the certificate of $(get_var DOLTON_DOMAIN) now. The name must point to this server, and ports 80 and 443 must be open."

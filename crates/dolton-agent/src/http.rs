@@ -149,7 +149,8 @@ impl Http {
         // MCP servers, at the addresses that the workspace kept
         if let (Some(signins), Ok(ws)) = (&h.signins, h.load()) {
             for t in ws.tabs.iter().filter(|t| t.installed.is_some()) {
-                signins.allow_inside(&t.connector);
+                // (the host of the application for people is set when it answers again)
+                signins.allow_inside(&t.connector, "");
             }
         }
         h
@@ -210,6 +211,9 @@ impl Http {
                 .map(str::to_string)
         };
         let connector = match given(&req.connector) {
+            // an installed application: the address of its own container, which
+            // `applications` checked, and no address of the internet
+            Some(w) if req.installed.is_some() => w,
             Some(w) => crate::connector::address(&w)?,
             None => String::new(),
         };
@@ -1135,19 +1139,22 @@ fn opens(h: &Http, signins: &crate::signin::Signins, tab: &str, person: &str) ->
     static ASKED: std::sync::Mutex<Option<HashMap<String, std::time::Instant>>> =
         std::sync::Mutex::new(None);
     let key = format!("{}|{tab}", h.dir.display());
-    if ASKED
-        .lock()
-        .unwrap()
-        .get_or_insert_with(HashMap::new)
-        .get(&key)
-        .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(600))
+    let at = crate::own_tool::sign_in_at(h, tab).ok();
+    // an application that Dolton installed has no sign-in at all, so it is asked each
+    // time: it can be in its start now, and open a moment later
+    let ours = at.as_ref().is_some_and(|(t, _)| t.installed.is_some());
+    if !ours
+        && ASKED
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .get(&key)
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(600))
     {
         return false;
     }
-    let open = crate::own_tool::sign_in_at(h, tab)
-        .ok()
-        .is_some_and(|(_, server)| signins.open_to(tab, &server, person).unwrap_or(false));
-    if !open {
+    let open = at.is_some_and(|(_, server)| signins.open_to(tab, &server, person).unwrap_or(false));
+    if !open && !ours {
         ASKED
             .lock()
             .unwrap()

@@ -244,7 +244,8 @@ pub fn keep_installed(h: &Http, new: &Value, by: &str) -> Result<Tab> {
     crate::door::forget(h);
     // its own MCP server asks for no sign-in: only Dolton reaches it
     if let (Some(signins), false) = (&h.signins, tab.connector.is_empty()) {
-        signins.allow_inside(&tab.connector);
+        let name = tab.installed.as_ref().map_or("", |i| i.name.as_str());
+        signins.allow_inside(&tab.connector, &crate::installs::host_for(h, name));
         signins.remove_all(&tab.id);
         let _ = signins.open_to(&tab.id, &tab.connector, by);
     }
@@ -283,7 +284,9 @@ fn install(h: &Http, new: &Value, by: &str) -> Result<Tab> {
     let connector = if tools.is_empty() {
         String::new()
     } else {
-        crate::connector::address(&format!("{address}{tools}"))?
+        // the address of a container that the runner started: the check above took it,
+        // and it is no address of the internet
+        format!("{address}{tools}")
     };
     let installed = crate::workspace::Installed {
         name: name.clone(),
