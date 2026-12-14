@@ -329,7 +329,6 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "ring",
- "serde",
  "serde_json",
  "tempfile",
  "url",
