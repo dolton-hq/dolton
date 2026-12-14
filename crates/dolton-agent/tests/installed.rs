@@ -79,7 +79,18 @@ fn application(port: u16) -> Made {
             let app = Router::new()
                 .route("/", get(|| async { "the home of Notes" }))
                 .route("/echo", get(echo).post(echo).delete(echo))
-                .route("/secret", get(|| async { StatusCode::FORBIDDEN }))
+                // a path of the API that asks for a token
+                .route(
+                    "/secret",
+                    get(|headers: HeaderMap| async move {
+                        match headers.get("authorization").and_then(|v| v.to_str().ok()) {
+                            Some(a) if a.starts_with("Bearer tok-") => {
+                                (StatusCode::OK, a.to_string())
+                            }
+                            _ => (StatusCode::FORBIDDEN, "a token is needed".to_string()),
+                        }
+                    }),
+                )
                 .route("/mcp", post(mcp))
                 .with_state(state);
             axum::serve(listener, app).await.unwrap();
@@ -672,7 +683,7 @@ fn an_application_with_an_http_api_and_no_mcp_server_gives_three_tools_through_d
         json!({"link": "https://github.com/acme/board", "yes": true, "recipe": recipe("board", json!({
             "title": "Board",
             "keys": [{"name": "BOARD_TOKEN", "what": "Make it in Board, Settings, API.", "api": true}],
-            "api": {"try": "/echo", "auth": "Bearer {key:BOARD_TOKEN}"}}))}),
+            "api": {"try": "/secret", "auth": "Bearer {key:BOARD_TOKEN}"}}))}),
     );
     let (plan, board) = run_the_plan(&base, &h, "board", None);
     let waits = state(&base, "board");
@@ -698,9 +709,29 @@ fn an_application_with_an_http_api_and_no_mcp_server_gives_three_tools_through_d
     assert_eq!(state(&base, "board")["tools"], true);
     let (said, _) = agent.call(
         "app",
-        json!({"tab": "Board", "tool": "get", "why": "the test reads", "arguments": {"path": "/echo"}}),
+        json!({"tab": "Board", "tool": "get", "why": "the test reads", "arguments": {"path": "/secret"}}),
     );
-    assert!(said.contains("Bearer tok-123"), "{said}");
+    assert!(
+        said.starts_with("HTTP 200") && said.contains("Bearer tok-123"),
+        "{said}"
+    );
+    // an API that answers the person with no token: the agents have it at once, and the
+    // token that the recipe names is not asked for
+    api(
+        &base,
+        "/api/installs",
+        json!({"link": "https://github.com/acme/marks", "yes": true, "recipe": recipe("marks", json!({
+            "title": "Marks",
+            "keys": [{"name": "MARKS_TOKEN", "what": "Make it in Marks, Settings.", "api": true}],
+            "api": {"try": "/echo", "auth": "Token {key:MARKS_TOKEN}"}}))}),
+    );
+    run_the_plan(&base, &h, "marks", None);
+    let marks = state(&base, "marks");
+    assert_eq!(
+        (marks["tools"].as_bool(), marks["tools_why"].as_str()),
+        (Some(true), Some("")),
+        "{marks}"
+    );
 
     // an API that does not answer at its try: the application runs, and gives no tools
     api(

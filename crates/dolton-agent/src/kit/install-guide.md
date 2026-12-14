@@ -98,7 +98,9 @@ does not have (`data`, `keys`, `tools`, `with`, `person_header`, `command`).
      key, an access token): describe the API in `api` as above, list the token in `keys`
      with `"api": true` and a `what` that says where the person makes it, and use it in
      `auth` or in `headers` as `{key:<NAME>}` (`"auth": "Bearer {key:APP_API_TOKEN}"`).
-     The application starts without it, and the agents get the API when a person sets it.
+     Dolton tries the API with the person from the trusted header first, and asks an
+     owner for the token only when the API refuses that. So when the docs name a token
+     and the application also takes the person from a header, describe both.
    - Else leave both out.
 10. **Health** is a path that answers when the application is up (`/`, or a health path
     that the project names). `start_seconds` is the time that the first start can take;

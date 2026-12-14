@@ -279,12 +279,14 @@ def part_any():
             code, out, secs = ws.dolton("install", link, "--yes", most=1800)
             study = re.search(r"wrote it from the repository in (\d+) seconds", out)
             row = {"link": link, "seconds": round(secs), "study_seconds": int(study.group(1)) if study else None,
-                   "installed": code == 0, "door": False, "tools": 0, "people": "", "why": ""}
+                   "installed": code == 0, "door": False, "tools": 0, "people": "", "why": "", "after_a_key": False}
             _, text, _ = http("GET", ws.base + "/api/installs")
             mine = [i for i in as_json(text).get("installs", []) if i.get("source", "").lower() == source.lower()]
             if mine:
                 name = mine[0]["name"]
                 row["people"] = mine[0].get("people", "")
+                # the API waits for a token that a person makes in the page of the application
+                row["after_a_key"] = "when an owner sets the key" in (mine[0].get("tools_why") or "")
             if code == 0:
                 status, _, _ = http("GET", ws.base + "/", headers={"Host": host_of(ws.base, name)})
                 row["door"] = 0 < status < 500 and status not in (403, 404)
@@ -301,7 +303,7 @@ def part_any():
             rows.append(row)
             print(f"     {link}: {'in the workspace' if row['installed'] else 'NOT installed'} after {row['seconds']} s"
                   f"{' (study ' + str(row['study_seconds']) + ' s)' if row['study_seconds'] is not None else ''}, door {'yes' if row['door'] else 'no'}, "
-                  f"tools {row['tools']}, people {row['people'] or '?'}{'. ' + row['why'] if row['why'] else ''}", flush=True)
+                  f"tools {row['tools']}{' (its API waits for a token that an owner sets)' if row['after_a_key'] else ''}, people {row['people'] or '?'}{'. ' + row['why'] if row['why'] else ''}", flush=True)
             keep = os.environ.get("DOLTON_READY_RECIPES")
             made = ws.folder / ".dolton-agent" / "installed" / name / "recipe.json"
             if keep and row["door"] and made.exists():
@@ -327,7 +329,8 @@ def part_any():
           "; ".join(f"{r['link'].split('/')[-1]}: {r['why'] or 'no answer at the door'}" for r in rows if not r["door"]))
     check(2, f"each one that runs is in the workspace in {BAR_ANY_S} seconds ({aim} of {n} in {AIM_ANY_S} seconds, the aim)", not slow,
           ", ".join(f"{r['link'].split('/')[-1]} {r['seconds']} s" for r in slow))
-    check(5, f"of {n} repositories, {tools} give tools to the agents (the bar: {round(BAR_TOOLS * 100)} in 100)", tools >= BAR_TOOLS * n,
+    later = sum(r["after_a_key"] for r in rows)
+    check(5, f"of {n} repositories, {tools} give tools to the agents at the install (the bar: {round(BAR_TOOLS * 100)} in 100); {later} more give them after an owner sets one token of the application", tools >= BAR_TOOLS * n,
           ", ".join(r["link"].split("/")[-1] for r in rows if not r["tools"]))
 
 

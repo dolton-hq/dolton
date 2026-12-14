@@ -167,8 +167,12 @@ pub struct Api {
     pub proto: String,
     /// The header in which the application takes the person. Empty: none.
     pub person_header: String,
-    /// The headers of the recipe, with the `Authorization` that the recipe gives.
+    /// The headers of the recipe, with the `Authorization` that the recipe gives. A
+    /// header that needs a token which no owner has set yet is left out.
     pub headers: BTreeMap<String, String>,
+    /// The token of the application's own page that the recipe names and that no owner
+    /// has set yet: its name, and where a person makes it.
+    pub missing: Option<(String, String)>,
 }
 
 /// The HTTP API of the installed application `name`, as its recipe gives it.
@@ -182,33 +186,43 @@ pub fn api_of(h: &Http, name: &str) -> Result<Api> {
         .ok_or_else(|| anyhow!("{} has no HTTP API in its recipe", r.title))?;
     let public = crate::door::address_for(&base(h), name);
     let (proto, host) = public.split_once("://").unwrap_or(("http", &public));
-    // a token of the API that a person made in the page of the application
-    let with_keys = |text: &str| -> Result<String> {
+    // a token of the API that a person made in the page of the application. With no
+    // token yet, the header that needs it is left out: many applications answer the
+    // person of the trusted header with no token
+    let mut missing = None;
+    let mut with_keys = |text: &str| -> Option<String> {
         let mut out = text.to_string();
         while let Some(at) = out.find("{key:") {
-            let end = out[at..]
-                .find('}')
-                .ok_or_else(|| anyhow!("the recipe has an open {{key:"))?;
+            let end = out[at..].find('}')?;
             let name = out[at + 5..at + end].to_string();
-            let value = kept.keys.get(&name).ok_or_else(|| {
-                let what = r
-                    .keys
-                    .iter()
-                    .find(|k| k.name == name)
-                    .map_or("", |k| k.what.as_str());
-                anyhow!("{NEEDS_KEY} {name}. {what}")
-            })?;
-            out.replace_range(at..at + end + 1, value);
+            match kept.keys.get(&name) {
+                Some(value) => out.replace_range(at..at + end + 1, value),
+                None => {
+                    let what = r
+                        .keys
+                        .iter()
+                        .find(|k| k.name == name)
+                        .map_or("", |k| k.what.as_str());
+                    missing = Some((name, what.to_string()));
+                    return None;
+                }
+            }
         }
-        Ok(out)
+        Some(out)
     };
     let mut headers = BTreeMap::new();
     for (k, v) in &api.headers {
-        headers.insert(k.clone(), with_keys(v)?);
+        if let Some(v) = with_keys(v) {
+            headers.insert(k.clone(), v);
+        }
     }
-    if !api.auth.is_empty() {
+    let auth = if api.auth.is_empty() {
+        None
+    } else {
+        with_keys(&api.auth)
+    };
+    if let Some(auth) = auth {
         // a secret of the recipe was made at the start of the application: none is made here
-        let auth = with_keys(&api.auth)?;
         headers.insert(
             "Authorization".into(),
             basic(&filled(&auth, host, &public, &mut kept)),
@@ -222,6 +236,7 @@ pub fn api_of(h: &Http, name: &str) -> Result<Api> {
         proto: proto.to_string(),
         person_header: r.person_header.clone(),
         headers,
+        missing,
     })
 }
 
@@ -871,29 +886,36 @@ fn wait_for_answer(h: &Http, name: &str) -> Result<()> {
     let mut api_why = String::new();
     let bridge = match &r.api {
         None => String::new(),
-        Some(api) => match api_of(h, name).and_then(|a| {
-            crate::bridge::request(&a, &by, "GET", &api.try_path, &Value::Null, &Value::Null)
-        }) {
-            Ok((status, _, _)) if status < 400 => {
-                crate::bridge::address(&crate::mcp::service_url(&h.dir).unwrap_or_default(), name)
+        Some(api) => {
+            let found = api_of(h, name);
+            let missing = found.as_ref().ok().and_then(|a| a.missing.clone());
+            let tried = found.and_then(|a| {
+                crate::bridge::request(&a, &by, "GET", &api.try_path, &Value::Null, &Value::Null)
+            });
+            match (tried, missing) {
+                (Ok((status, _, _)), _) if status < 400 => crate::bridge::address(
+                    &crate::mcp::service_url(&h.dir).unwrap_or_default(),
+                    name,
+                ),
+                // the API asks for the token that the recipe names, and no owner has set it
+                (Ok(_), Some((key, what))) => {
+                    api_why = format!("{NEEDS_KEY} {key}. {what}");
+                    String::new()
+                }
+                (Ok((status, _, body)), None) => {
+                    api_why = format!(
+                        "its API answered {status} at {}: {}",
+                        api.try_path,
+                        body.chars().take(200).collect::<String>()
+                    );
+                    String::new()
+                }
+                (Err(e), _) => {
+                    api_why = format!("its API did not answer at {}: {e:#}", api.try_path);
+                    String::new()
+                }
             }
-            Ok((status, _, body)) => {
-                api_why = format!(
-                    "its API answered {status} at {}: {}",
-                    api.try_path,
-                    body.chars().take(200).collect::<String>()
-                );
-                String::new()
-            }
-            Err(e) if format!("{e:#}").starts_with(NEEDS_KEY) => {
-                api_why = format!("{e:#}");
-                String::new()
-            }
-            Err(e) => {
-                api_why = format!("its API did not answer at {}: {e:#}", api.try_path);
-                String::new()
-            }
-        },
+        }
     };
     crate::applications::keep_installed(
         h,
