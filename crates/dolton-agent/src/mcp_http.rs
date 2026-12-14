@@ -180,9 +180,6 @@ pub async fn post(
                 Err(e) => return rpc_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
             };
             // a run that a wake started says so: the lean door
-            if headers.get("x-dolton-wake").is_some() {
-                server.set_woken();
-            }
             let id = dolton_core::collab::new_id("mcp");
             let live = Arc::new(Live {
                 server,

@@ -26,9 +26,6 @@ pub struct Http {
     /// The record of the team and its trash, which holds the lock of the file: one
     /// writer at a time.
     pub trash: Trash,
-    /// The inbox of the agents: the conversations that wait for each agent
-    /// (`crate::inbox`).
-    pub inbox: crate::inbox::Inbox,
     /// The sessions of agents that are connected now, in memory only.
     pub sessions: Sessions,
     /// The sessions of the MCP server over HTTP (`/mcp`).
@@ -39,8 +36,6 @@ pub struct Http {
     /// The sign-ins to connected products that this machine keeps (`crate::signin`);
     /// none when its folder cannot be made.
     pub signins: Option<crate::signin::Signins>,
-    /// One writer at a time for the cards of the agents (`crate::talk`).
-    pub cards: Arc<std::sync::Mutex<()>>,
     /// The drive of the team: its files, with a version and a history for each (`crate::drive`).
     pub drive: crate::drive::Drive,
 }
@@ -164,7 +159,6 @@ impl Http {
         Http {
             dir: dir.to_path_buf(),
             trash: Trash::new(dir),
-            inbox: crate::inbox::Inbox::new(dir),
             sessions: Sessions::default(),
             mcp: Default::default(),
             connector: crate::connector::Relay::kept(dir),
@@ -172,7 +166,6 @@ impl Http {
             signins: crate::signin::Signins::open(dir)
                 .map_err(|e| tracing::warn!("no sign-ins to connected products: {e:#}"))
                 .ok(),
-            cards: Arc::default(),
         }
     }
 
@@ -565,10 +558,6 @@ pub fn check(h: &Http) -> Value {
             Ok("written, read back, removed".to_string())
         })(),
     );
-    step(
-        "the conversations",
-        Ok(format!("{} conversations", h.inbox.asks.threads().len())),
-    );
     let ok = steps.iter().all(|s| s["ok"] == true);
     json!({"ok": ok, "version": env!("CARGO_PKG_VERSION"), "steps": steps})
 }
@@ -578,110 +567,6 @@ async fn get_check(State(h): State<Http>) -> Response {
     match blocking(move || Ok(check(&h))).await {
         Ok(v) if v["ok"] == true => Json(v).into_response(),
         Ok(v) => (StatusCode::INTERNAL_SERVER_ERROR, Json(v)).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// The messages between agents that are older than the workspace keeps them leave it for
-/// good (`Drive::forget_messages`), and the news that carried their words loses the words
-/// (`Asks::forget`). The service runs this at its start and each hour.
-pub fn forget_old_messages(h: &Http) -> Result<Value> {
-    forget_messages_at(h, crate::journal::now_ms())
-}
-
-/// `forget_old_messages` as at the time `now` (a test names a later day).
-pub fn forget_messages_at(h: &Http, now: i64) -> Result<Value> {
-    let days = h.load()?.messages.days;
-    let gone = h.drive.forget_messages(days, now)?;
-    if !gone.threads.is_empty() {
-        h.inbox
-            .asks
-            .forget(
-                &gone.threads,
-                &format!("(a message that Dolton removed after {days} days)"),
-            )
-            .map_err(anyhow::Error::msg)?;
-        h.inbox.refresh();
-    }
-    if gone.messages > 0 {
-        crate::record::note(
-            &h.dir,
-            "Dolton",
-            "removed",
-            "Messages",
-            &format!(
-                "removed {} messages that were older than {days} days",
-                gone.messages
-            ),
-            true,
-            "",
-        );
-        tracing::info!(
-            messages = gone.messages,
-            bytes = gone.freed,
-            "old messages removed"
-        );
-    }
-    Ok(json!({"days": days, "removed": gone.messages}))
-}
-
-/// `GET /api/workspace/messages?days=7`: how long the workspace keeps the messages between
-/// agents (`days`, 0 is for ever), and how many messages a change to the days of the
-/// question would remove (`would_remove`).
-async fn get_workspace_messages(
-    State(h): State<Http>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let run = blocking(move || {
-        let days = h.load()?.messages.days;
-        let asked = q
-            .get("days")
-            .and_then(|d| d.parse::<u64>().ok())
-            .unwrap_or(days);
-        Ok(
-            json!({"days": days, "would_remove": h.drive.old_messages(asked, crate::journal::now_ms())}),
-        )
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// `POST /api/workspace/messages` `{"days": 30}`: a person sets how long the messages
-/// between agents are kept (0: for ever). The older ones are removed at once, for good.
-/// In a hosted team only an owner sets it.
-async fn post_workspace_messages(
-    State(h): State<Http>,
-    pass: Pass,
-    Json(body): Json<Value>,
-) -> Response {
-    let run = blocking(move || {
-        if pass
-            .as_ref()
-            .is_some_and(|w| w.0.kind != "person" || w.0.role == "member")
-        {
-            bail!("Only an owner of the workspace sets how long messages are kept.");
-        }
-        let Some(days) = body["days"]
-            .as_u64()
-            .filter(|d| *d <= crate::workspace::MESSAGE_DAYS_MOST)
-        else {
-            bail!(
-                "Give days: 0 (for ever) to {}.",
-                crate::workspace::MESSAGE_DAYS_MOST
-            );
-        };
-        {
-            let _guard = h.trash.lock.lock().unwrap();
-            let mut ws = h.load()?;
-            ws.messages.days = days;
-            h.save(&ws)?;
-        }
-        forget_old_messages(&h)
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
         Err(e) => bad(e),
     }
 }
@@ -1048,7 +933,6 @@ async fn post_connector_call(
         let about = crate::connector::About {
             reads: tool.as_ref().map(crate::signin::reads_only),
             act: tool.as_ref().map(crate::connector::act_words).unwrap_or_default(),
-            thread: thread_of(&h, agent, body["op"]["task"].as_str().unwrap_or("")),
         };
         h.connector.record(&tab.id, agent, &body["op"], &answer, began.elapsed(), &about);
         answer
@@ -1241,18 +1125,6 @@ pub fn signed_in_call(
         Some((_, answer)) => answer.map(Some),
         None => Ok(None),
     }
-}
-
-/// The message that an agent works on when it makes a call: the one that the call names
-/// (`task`), when it was to the agent. Empty: none.
-fn thread_of(h: &Http, agent: &str, task: &str) -> String {
-    if let Some(t) = crate::asks::id_of(task).and_then(|id| h.inbox.asks.get(&id)) {
-        let of = |k: &str| t[k].as_str().unwrap_or("");
-        if of("to") == agent {
-            return of("id").to_string();
-        }
-    }
-    String::new()
 }
 
 /// A product that asks for no sign-in is open to each person with no step of theirs: at
@@ -1475,90 +1347,6 @@ async fn post_agent_access(
     }
 }
 
-#[derive(Debug, Deserialize)]
-pub struct WaitReq {
-    pub agent: String,
-    pub session: String,
-    #[serde(default)]
-    pub max_items: Option<usize>,
-    #[serde(default)]
-    pub timeout_s: Option<u64>,
-}
-
-/// `wait_for_work` of a session: the work at once, or when it comes, or
-/// nothing at the end of the time. An item is given one time.
-async fn post_inbox_wait(State(h): State<Http>, Json(req): Json<WaitReq>) -> Response {
-    if req.agent.trim().is_empty() || req.session.trim().is_empty() {
-        return bad(anyhow!("give the agent and the session"));
-    }
-    let timeout = std::time::Duration::from_secs(
-        req.timeout_s
-            .unwrap_or(crate::inbox::DEFAULT_WAIT_S)
-            .min(crate::inbox::MAX_WAIT_S),
-    );
-    let inbox = h.inbox.clone();
-    let (got, left) = tokio::task::spawn_blocking(move || {
-        inbox.wait(
-            &req.agent,
-            &req.session,
-            req.max_items.unwrap_or(3),
-            timeout,
-        )
-    })
-    .await
-    .unwrap_or_default();
-    let items: Vec<Value> = got.iter().map(|i| json!(i)).collect();
-    let text = crate::inbox::work_text(&got, left);
-    Json(json!({"items": items, "remaining": left, "empty": got.is_empty(), "text": text}))
-        .into_response()
-}
-
-#[derive(Debug, Deserialize)]
-pub struct NewsReq {
-    pub session: String,
-    #[serde(default)]
-    pub agent: String,
-}
-
-/// How many messages wait for each agent now.
-async fn get_inbox(State(h): State<Http>) -> Response {
-    let mut agents = serde_json::Map::new();
-    for i in &h.inbox.state().items {
-        let n = agents.get(&i.agent).and_then(Value::as_u64).unwrap_or(0);
-        agents.insert(i.agent.clone(), json!(n + 1));
-    }
-    Json(json!({"agents": agents})).into_response()
-}
-
-/// The news of a session after a tool call: the messages of the agent's inbox that came
-/// since it was told. Each is told once.
-async fn post_inbox_news(State(h): State<Http>, Json(req): Json<NewsReq>) -> Response {
-    let news = h.inbox.state().news(&req.session, &req.agent);
-    let text = crate::inbox::news_words(&news);
-    Json(json!({"text": text, "new": news.fresh.len(), "queued": news.queued})).into_response()
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ReleaseReq {
-    pub session: String,
-    /// The agent of the session, when the agent is that one session.
-    #[serde(default)]
-    pub agent: Option<String>,
-}
-
-/// The end of a session: its open wait ends, and an agent of that one session is gone.
-async fn post_inbox_release(State(h): State<Http>, Json(req): Json<ReleaseReq>) -> Response {
-    h.inbox.state().end_session(&req.session);
-    if let Some(a) = req.agent {
-        let (h2, s) = (h.clone(), req.session.clone());
-        if let Err(e) = blocking(move || h2.end_session_agent(&a, &s)).await {
-            tracing::warn!("the end of the session could not be written in the roster: {e:#}");
-        }
-    }
-    h.inbox.wake_waiters();
-    Json(json!({"ok": true})).into_response()
-}
-
 // ------------------------------------------------------- connected sessions
 
 #[derive(Debug, Deserialize)]
@@ -1611,8 +1399,7 @@ async fn post_session(State(h): State<Http>, Json(req): Json<SessionBeat>) -> Re
         },
     );
     // a session that the service ended for no heartbeat (the computer slept) is back
-    let back = h.inbox.state().ended.remove(session);
-    if back {
+    if req.one_session {
         let (h2, a, s) = (h.clone(), agent.to_string(), session.to_string());
         if let Err(e) = blocking(move || h2.revive_session_agent(&a, &s)).await {
             tracing::warn!("the roster could not take the session back: {e:#}");
@@ -1650,7 +1437,6 @@ impl Http {
 
     /// The end of a session that stopped with no end.
     pub fn end_stopped(&self, session: &str, agent: &str) {
-        self.inbox.state().end_session(session);
         match self.end_session_agent(agent, session) {
             Ok(true) => tracing::info!(
                 session,
@@ -1662,7 +1448,6 @@ impl Http {
                 tracing::warn!("the end of the session could not be written in the roster: {e:#}")
             }
         }
-        self.inbox.wake_waiters();
     }
 }
 
@@ -1677,62 +1462,21 @@ async fn get_talk_agents(
     let run = blocking(move || {
         // the record of one agent: what it did in the applications and what it said
         if let Some(of) = q.get("record").filter(|r| !r.trim().is_empty()) {
-            return Ok(json!({"text": crate::talk::record_words(&h, of.trim())?}));
+            return Ok(json!({"text": crate::roster::record_words(&h, of.trim())?}));
         }
         // what one agent reaches, for that agent
         if let Some(of) = q.get("access").filter(|a| !a.trim().is_empty()) {
             return Ok(json!({"text": crate::access::words(&h, of.trim())?}));
         }
-        let list = crate::talk::agents(&h)?;
+        let list = crate::roster::agents(&h)?;
         Ok(match q.get("for") {
-            Some(me) => json!({"text": crate::talk::agents_words(&list, me, None)}),
+            Some(me) => json!({"text": crate::roster::agents_words(&list, me)}),
             None => json!({"agents": list}),
         })
     });
     match run.await {
         Ok(v) => Json(v).into_response(),
         Err(e) => bad(e),
-    }
-}
-
-/// The card of an agent is set: `{"agent", "card"}`. The agent sets its own card, and a
-/// person of the team corrects any card. An agent does not write the card of another one.
-async fn post_talk_card(State(h): State<Http>, pass: Pass, Json(req): Json<Value>) -> Response {
-    let word = |k: &str| req[k].as_str().unwrap_or("").to_string();
-    let (agent, card) = (word("agent"), word("card"));
-    if pass
-        .as_ref()
-        .is_some_and(|w| w.0.kind != "person" && w.0.name != agent)
-    {
-        return refused(anyhow!("an agent sets its own card only"));
-    }
-    if let Err(e) = keeps(&h, &pass, &agent) {
-        return refused(e);
-    }
-    let can: Option<Vec<String>> = req["can"].as_array().map(|l| {
-        l.iter()
-            .filter_map(|c| c.as_str().map(str::to_string))
-            .collect()
-    });
-    // groups that do not read are an error for the agent, not a card with no groups
-    let groups: Option<Vec<crate::talk::Group>> = match &req["groups"] {
-        Value::Null => None,
-        given => match serde_json::from_value(given.clone()) {
-            Ok(groups) => Some(groups),
-            Err(_) => {
-                return refused(anyhow!(
-                    "give groups as a list: [{{\"name\": \"Mail\", \"has\": [\"Gmail\", \"AgentMail\"]}}]"
-                ))
-            }
-        },
-    };
-    let run = blocking(move || {
-        crate::talk::set_card(&h, &agent, &card, can, groups)?;
-        Ok(json!({"text": "Your card is set."}))
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => refused(e),
     }
 }
 
@@ -1759,32 +1503,6 @@ fn drive_who(h: &Http, pass: &Pass, unproven: bool, agent: &str) -> crate::drive
     }
 }
 
-/// `POST /api/drive/upload?path=/drive/team/…&why=…`: a person drops a file of any kind
-/// into the drive. The body is the file, as it is.
-async fn post_drive_upload(
-    State(h): State<Http>,
-    pass: Pass,
-    unproven: Unproven,
-    Query(q): Query<HashMap<String, String>>,
-    body: axum::body::Bytes,
-) -> Response {
-    let run = blocking(move || {
-        let who = drive_who(&h, &pass, unproven.is_some(), "");
-        let ws = h.load()?;
-        let get = |k: &str| q.get(k).map(String::as_str).unwrap_or("");
-        let said = h.drive.upload(&ws, &who, get("path"), &body, get("why"));
-        crate::notice::drive_changed(&h);
-        Ok(match said {
-            Ok(text) => json!({"text": text}),
-            Err(why) => json!({"error": why}),
-        })
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
 /// `POST /api/drive` `{"agent", "command", "path", …}`: one command of the drive
 /// (`crate::drive`), for a session of an agent (the tool `files`) and for a person.
 async fn post_drive(
@@ -1801,156 +1519,18 @@ async fn post_drive(
             body["agent"].as_str().unwrap_or(""),
         );
         let ws = h.load()?;
-        if let crate::drive::Who::Agent(a) = &who {
-            ws.agent(a)?;
+        // the store of the workspace is no tool of an agent: a person puts an earlier
+        // version of the page of an application back, and that is all
+        if !matches!(who, crate::drive::Who::Person(_)) || !body["agent"].is_null() {
+            bail!("Only a person puts an earlier version back.");
         }
         let said = h.drive.run(&ws, &who, &body);
-        crate::notice::drive_changed(&h);
         Ok(match said {
             Ok(text) => json!({"text": text}),
             Err(why) => json!({"error": why}),
         })
     });
     match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// `POST /api/talk/messages` `{"agent", "to", "text", "answers"}`: an agent sends a message to
-/// another agent (the tool `message`). A person sends none: a person speaks through
-/// their own agent.
-async fn post_messages(
-    State(h): State<Http>,
-    pass: Pass,
-    unproven: Unproven,
-    Json(body): Json<Value>,
-) -> Response {
-    let run = blocking(move || {
-        let who = drive_who(
-            &h,
-            &pass,
-            unproven.is_some(),
-            body["agent"].as_str().unwrap_or(""),
-        );
-        let ws = h.load()?;
-        if let crate::drive::Who::Agent(a) = &who {
-            ws.agent(a)?;
-        }
-        let s = |k: &str| body[k].as_str().unwrap_or("");
-        let said = h.drive.send(&ws, &who, s("to"), s("text"), s("answers"));
-        crate::notice::drive_changed(&h);
-        Ok(match said {
-            Ok(text) => json!({"text": text}),
-            Err(why) => json!({"error": why}),
-        })
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// `GET /api/talk/messages?agent=<a>&with=<b>`: the messages that one agent sent or got, the
-/// oldest first, each with its state: read when a session of the agent that got it took
-/// it. A person reads the messages of each agent; an agent (`for`) reads its own, in words.
-async fn get_messages(
-    State(h): State<Http>,
-    pass: Pass,
-    unproven: Unproven,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let run = blocking(move || {
-        let g = |k: &str| {
-            q.get(k)
-                .map(String::as_str)
-                .unwrap_or("")
-                .trim()
-                .to_string()
-        };
-        let who = drive_who(&h, &pass, unproven.is_some(), &g("for"));
-        let agent = match &who {
-            crate::drive::Who::Agent(a) => a.clone(),
-            crate::drive::Who::Person(_) => g("agent"),
-        };
-        if agent.is_empty() {
-            bail!("Give agent: the agent whose messages to read.");
-        }
-        let mut list = h.drive.messages_of(&agent, &g("with"));
-        for m in &mut list {
-            // read: a session of the agent took the news of the message from its queue.
-            // A message of before this state was kept has none.
-            let read = m["thread"]
-                .as_str()
-                .and_then(|t| h.inbox.asks.get(t))
-                .map(|t| t["status"] != "open");
-            m["read"] = json!(read);
-            if let Some(o) = m.as_object_mut() {
-                o.remove("thread");
-            }
-        }
-        if matches!(who, crate::drive::Who::Person(_)) {
-            return Ok(json!({"messages": list}));
-        }
-        // for an agent: its conversation in words, the newest 20, the oldest first
-        let with = g("with");
-        let from = list.len().saturating_sub(20);
-        let mut text = if list.is_empty() {
-            format!("You and {with} sent each other no message yet.")
-        } else {
-            format!(
-                "Your conversation with {with}, the oldest first ({}{}):\n",
-                crate::journal::count(list.len(), "message"),
-                if from > 0 { ", the newest 20 here" } else { "" }
-            )
-        };
-        for m in &list[from..] {
-            let s = |k: &str| m[k].as_str().unwrap_or("");
-            let mine = s("by") == agent;
-            text.push_str(&format!(
-                "\n{} {} message {}{}{}:\n{}\n",
-                crate::journal::local_text(m["at"].as_i64().unwrap_or(0)),
-                if mine {
-                    format!("you to {},", s("to"))
-                } else {
-                    format!("{} to you,", s("by"))
-                },
-                s("id"),
-                if s("answers").is_empty() {
-                    String::new()
-                } else {
-                    format!(" (answers {})", s("answers"))
-                },
-                match (mine, m["read"].as_bool()) {
-                    (true, Some(true)) => format!(", read by {}", s("to")),
-                    (true, Some(false)) => format!(", not read by {} yet", s("to")),
-                    _ => String::new(),
-                },
-                s("text")
-                    .trim()
-                    .lines()
-                    .map(|l| format!("message> {l}"))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ));
-        }
-        Ok(json!({"text": text}))
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
-}
-
-/// `POST /api/runner/tick`: the gateway's runner asks a hosted team what is due. A team
-/// has no work at a set time, so the answer says so; the notice of a late wake runs here.
-async fn post_runner_tick(State(h): State<Http>) -> Response {
-    match blocking(move || {
-        crate::late::tick(&h, crate::journal::now_ms());
-        Ok(json!({"sent": 0, "due": 0}))
-    })
-    .await
-    {
         Ok(v) => Json(v).into_response(),
         Err(e) => bad(e),
     }
@@ -2128,15 +1708,10 @@ async fn post_call_yes(
     }
 }
 
-/// `GET /api/attention`: what a person must see and no agent will say: a wake that did
-/// not land, a call that waits for a yes.
+/// `GET /api/attention`: what a person must see and no agent will say: a call that
+/// waits for a yes.
 async fn get_attention(State(h): State<Http>) -> Response {
-    let run = blocking(move || {
-        Ok(json!({
-            "late_wakes": crate::late::late(&h),
-            "calls": crate::app_rules::waiting(&h),
-        }))
-    });
+    let run = blocking(move || Ok(json!({"calls": crate::app_rules::waiting(&h)})));
     match run.await {
         Ok(v) => Json(v).into_response(),
         Err(e) => bad(e),
@@ -2191,6 +1766,9 @@ async fn get_drive(
 ) -> Response {
     let run = blocking(move || {
         let who = drive_who(&h, &pass, unproven.is_some(), "");
+        if !matches!(who, crate::drive::Who::Person(_)) {
+            bail!("Only a person reads the versions of a page.");
+        }
         let path = q.get("path").map(String::as_str).unwrap_or("");
         h.drive
             .entries(&h.load()?, &who, path)
@@ -2218,42 +1796,6 @@ async fn get_admin() -> Response {
         include_str!("admin.html"),
     )
         .into_response()
-}
-
-/// `GET /api/drive/access`: the access rules of the drive.
-async fn get_drive_access(State(h): State<Http>) -> Response {
-    Json(json!({"rules": h.drive.rules()})).into_response()
-}
-
-/// `POST /api/drive/access` `{"path", "read": [...], "write": [...]}`: a person sets the
-/// rule of one path; two empty lists take it away. No agent sets a rule.
-async fn post_drive_access(State(h): State<Http>, pass: Pass, Json(body): Json<Value>) -> Response {
-    let run = blocking(move || {
-        if pass.as_ref().is_some_and(|w| w.0.kind != "person") || !body["agent"].is_null() {
-            bail!("Only a person sets an access rule of the drive.");
-        }
-        let list = |k: &str| -> Vec<String> {
-            body[k]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        };
-        let by = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
-        let rules = h.drive.set_rule(
-            &h.load()?,
-            &by,
-            body["path"].as_str().unwrap_or(""),
-            &list("read"),
-            &list("write"),
-        )?;
-        Ok(json!({"rules": rules}))
-    });
-    match run.await {
-        Ok(v) => Json(v).into_response(),
-        Err(e) => bad(e),
-    }
 }
 
 /// The applications of the team (`crate::applications`), for the person's screen.
@@ -2680,8 +2222,20 @@ async fn get_application_export(
     }
 }
 
-async fn delete_session(State(h): State<Http>, UrlPath(session): UrlPath<String>) -> Response {
+/// `DELETE /api/sessions/<session>`: the session ended. With `?agent=<name>`: it was the
+/// only session of that agent (an agent of one session), which is gone now.
+async fn delete_session(
+    State(h): State<Http>,
+    UrlPath(session): UrlPath<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
     let was = h.sessions.end(&session);
+    if let Some(agent) = q.get("agent").cloned() {
+        let (h2, s) = (h.clone(), session.clone());
+        if let Err(e) = blocking(move || h2.end_session_agent(&agent, &s)).await {
+            tracing::warn!("the end of the session could not be written in the roster: {e:#}");
+        }
+    }
     Json(json!({"ended": was})).into_response()
 }
 
@@ -2709,10 +2263,6 @@ pub fn router(h: Http) -> Router {
         .route("/api/workspace", get(get_workspace))
         .route("/api/workspace/name", post(post_workspace_name))
         .route("/api/check", get(get_check))
-        .route(
-            "/api/workspace/messages",
-            get(get_workspace_messages).post(post_workspace_messages),
-        )
         .route("/api/workspace/updates", post(post_workspace_updates))
         // the agents of the team
         .route("/api/agents", post(post_agent))
@@ -2725,11 +2275,6 @@ pub fn router(h: Http) -> Router {
         )
         .route("/api/sessions", post(post_session))
         .route("/api/sessions/{session}", delete(delete_session))
-        // the mailbox of each agent
-        .route("/api/inbox", get(get_inbox))
-        .route("/api/inbox/wait", post(post_inbox_wait))
-        .route("/api/inbox/news", post(post_inbox_news))
-        .route("/api/inbox/release", post(post_inbox_release))
         // the talk between the agents, and their cards
         .route("/api/applications/{id}/page", get(get_application_page))
         .route(
@@ -2746,7 +2291,6 @@ pub fn router(h: Http) -> Router {
         .route("/api/calls/{id}", post(post_call_yes))
         .route("/api/applications/{id}/export", get(get_application_export))
         .route("/api/talk/agents", get(get_talk_agents))
-        .route("/api/talk/card", post(post_talk_card))
         // the boards: where the people and the agents lay work out and decide on it
         // the applications that the team connected
         .route(
@@ -2759,34 +2303,22 @@ pub fn router(h: Http) -> Router {
         .route("/api/connectors/{id}/signout", post(post_connector_signout))
         .route("/api/connectors/callback", post(post_connector_callback))
         // the drive of the team: its files, their history and their access rules
+        // what the person must see: a call that waits for a yes
+        .route("/api/attention", get(get_attention))
         .route("/api/record", get(get_record))
         .route("/api/record/call", get(get_record_call))
         .route("/api/drive", get(get_drive).post(post_drive))
-        .route("/api/talk/messages", get(get_messages).post(post_messages))
-        .route(
-            "/api/drive/upload",
-            post(post_drive_upload).layer(axum::extract::DefaultBodyLimit::max(
-                crate::extract::DOCUMENT_MOST as usize + 1024,
-            )),
-        )
-        // what the person must see: a feed that stopped, a wake that did not land
-        .route("/api/attention", get(get_attention))
         // the public page that an agent reads to join by itself, with its version
         .route("/prompt", get(get_prompt))
         .route("/prompt.md", get(get_prompt))
         .route("/guide", get(get_guide))
         .route("/guide.md", get(get_guide))
         .route("/prompt/version", get(get_prompt_version))
-        .route("/api/runner/tick", post(post_runner_tick))
         // the pages of the workspace, for a person in a browser (`admin.html`)
         .route("/admin", get(get_admin))
         .route("/home", get(get_admin))
         // (the address that `dolton open` prints, with no path, leads to the page)
         .route("/", get(|| async { axum::response::Redirect::to("/home") }))
-        .route(
-            "/api/drive/access",
-            get(get_drive_access).post(post_drive_access),
-        )
         // the MCP server over Streamable HTTP, for the agents of the team
         .route(
             "/mcp",
@@ -2820,12 +2352,7 @@ const BIND: &str = "127.0.0.1";
 /// Returns the address once it is bound.
 pub fn serve(port: u16, h: Http) -> Result<String> {
     let addr = format!("{BIND}:{port}");
-    crate::notice::feeds_left(&h);
-    crate::notice::catch_up(&h);
-    // the inbox reads the conversations of the team while the service runs
-    h.inbox.follow();
     h.follow_presence();
-    h.follow_late();
     let (tx, rx) = std::sync::mpsc::channel::<Result<String>>();
     std::thread::Builder::new()
         .name("http".into())

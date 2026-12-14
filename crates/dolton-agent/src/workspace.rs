@@ -38,10 +38,6 @@ pub struct Agent {
         skip_serializing_if = "Option::is_none"
     )]
     pub display_name: Option<String>,
-    /// How the agent is woken when a message comes into its inbox and no session
-    /// of it waits: a webhook or a command (`crate::inbox`). None: never.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wake: Option<crate::inbox::Wake>,
     /// The agent program of the session, in the words of its MCP clientInfo
     /// ("Claude Code").
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,7 +75,6 @@ impl Agent {
             name: name.into(),
             role: role.into(),
             display_name: None,
-            wake: None,
             program: None,
             person: None,
             person_name: None,
@@ -350,9 +345,6 @@ pub struct MessagesSettings {
     #[serde(default = "default_message_days")]
     pub days: u64,
 }
-
-/// The most days that the setting takes (ten years).
-pub const MESSAGE_DAYS_MOST: u64 = 3650;
 
 fn default_message_days() -> u64 {
     30

@@ -43,23 +43,11 @@ impl std::fmt::Debug for WorkDoor {
     }
 }
 
-/// How often work that still waits is told to the gateway again.
-pub const REPORT_AGAIN: std::time::Duration = std::time::Duration::from_secs(60);
-
 fn last_reports() -> &'static std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>
 {
     static LAST: OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
         OnceLock::new();
     LAST.get_or_init(Default::default)
-}
-
-/// Whether the work that waits for `agent` is due to be told again.
-pub fn again_due(agent: &str) -> bool {
-    last_reports()
-        .lock()
-        .unwrap()
-        .get(agent)
-        .is_none_or(|at| at.elapsed() >= REPORT_AGAIN)
 }
 
 /// The work of `agent` was told now.
@@ -68,38 +56,6 @@ pub fn reported(agent: &str) {
         .lock()
         .unwrap()
         .insert(agent.to_string(), std::time::Instant::now());
-}
-
-/// Tell the gateway that new work waits for these agents
-/// (`[{name, count, waiting}]`): a push, in a thread of its own, not waited
-/// for. The gateway decides whether it wakes one; a failed push is logged
-/// with no secret.
-pub fn report_work(agents: Vec<serde_json::Value>) {
-    let Some(h) = get() else { return };
-    let Some(door) = h.work.clone() else { return };
-    if agents.is_empty() {
-        return;
-    }
-    let team = h.team.clone();
-    std::thread::spawn(move || {
-        let names: Vec<String> = agents
-            .iter()
-            .filter_map(|a| a["name"].as_str().map(str::to_string))
-            .collect();
-        let r = ureq::post(&format!("{}/_frame/work", door.url))
-            .timeout(std::time::Duration::from_secs(10))
-            .set("Authorization", &format!("Bearer {}", door.secret))
-            .send_json(json!({"team": team, "agents": agents}));
-        match r {
-            Ok(_) => tracing::info!(agents = ?names, "told the gateway that work waits"),
-            Err(ureq::Error::Status(code, _)) => {
-                tracing::warn!(agents = ?names, "the gateway refused the report of work ({code})")
-            }
-            Err(e) => {
-                tracing::warn!(agents = ?names, "the report of work did not reach the gateway: {}", e.kind())
-            }
-        }
-    });
 }
 
 static HOSTED: OnceLock<Hosted> = OnceLock::new();

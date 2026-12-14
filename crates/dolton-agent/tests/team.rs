@@ -98,17 +98,16 @@ async fn each_teammate_acts_under_their_own_name_and_an_agent_reads_texts_for_it
         let (code, hello, session) = call(a.post(&format!("{open}/mcp")).set(pass::HEADER, &sales), Some(init.clone()));
         assert_eq!(code, 200, "{hello}");
         let text = hello["result"]["instructions"].as_str().unwrap_or("").to_string();
-        assert!(text.contains("Dolton is the workspace of the agents of Acme") && text.contains("You are the agent sales"), "{text}");
-        assert!(text.contains("Your card is empty. Set it now"), "{text}");
+        assert!(text.contains("Dolton is the gateway of Acme to its applications") && text.contains("You are the agent sales"), "{text}");
         assert!(!text.contains(&ws.display().to_string()), "no folder of this machine: {text}");
         let session = session.unwrap();
         let mcp = |body: Value| call(a.post(&format!("{open}/mcp")).set(pass::HEADER, &sales).set("Mcp-Session-Id", &session), Some(body)).1;
         mcp(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         let tools = mcp(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
         let names: Vec<&str> = tools["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(names, ["agents", "setup", "app", "message", "wait_for_work", "files"]);
+        assert_eq!(names, ["agents", "setup", "app"]);
 
-        // one agent writes to another agent of the team, and the answer comes back
+        // an agent of another program of the team sees the same team
         let (_, _, ops_session) = call(a.post(&format!("{open}/mcp")).set(pass::HEADER, &ops), Some(init));
         let ops_session = ops_session.unwrap();
         let ops_mcp = |body: Value| call(a.post(&format!("{open}/mcp")).set(pass::HEADER, &ops).set("Mcp-Session-Id", &ops_session), Some(body)).1;
@@ -117,29 +116,13 @@ async fn each_teammate_acts_under_their_own_name_and_an_agent_reads_texts_for_it
             let r = who(json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": name, "arguments": args}}));
             (r["result"]["isError"] == true, r["result"]["content"][0]["text"].as_str().unwrap_or("").to_string())
         };
-        let (bad, card) = tool(&ops_mcp, "agents", json!({"card": "I run the warehouse. I know the lead times."}));
-        assert!(!bad && card.contains("- sales"), "{card}");
-        let (bad, none) = tool(&mcp, "message", json!({"to": "nobody", "text": "x"}));
-        assert!(bad && none.contains("The workspace has no agent nobody"), "{none}");
-        let (bad, asked) = tool(&mcp, "message", json!({"to": "ops", "text": "What is the lead time of pallets? I need it for a quote."}));
-        assert!(!bad && asked.starts_with("Sent to ops: message "), "{asked}");
-        let (bad, work) = tool(&ops_mcp, "wait_for_work", json!({"timeout_s": 1}));
-        assert!(!bad && work.contains("lead time of pallets") && work.contains("A message for you from sales") && work.contains("call the tool message with to sales"), "{work}");
-        let (bad, replied) = tool(&ops_mcp, "message", json!({"to": "sales", "text": "Two weeks."}));
-        assert!(!bad, "{replied}");
-        let (bad, answer) = tool(&mcp, "wait_for_work", json!({"timeout_s": 1}));
-        assert!(!bad && answer.contains("Two weeks."), "the answer comes back to the agent that asked: {answer}");
-
-        // an agent sets its own card only; a person of the team corrects any card
-        let card = |p: &str, agent: &str| call(a.post(&format!("{open}/api/talk/card")).set(pass::HEADER, p), Some(json!({"agent": agent, "card": "x"}))).0;
-        assert_ne!(card(&sales, "ops"), 200, "an agent does not write the card of another agent");
-        assert_eq!(card(&yara, "ops"), 200);
-
-        // the shared notes: what one agent writes, an agent of another program reads in a later session
-        let (bad, wrote) = tool(&mcp, "files", json!({"command": "write", "path": "/drive/notes/MEMORY.md", "text": "Pallet lead time is two weeks (ops, 11 Nov)."}));
-        assert!(!bad, "{wrote}");
-        let (bad, read) = tool(&ops_mcp, "files", json!({"command": "read", "path": "/drive/notes/MEMORY.md"}));
-        assert!(!bad && read.contains("two weeks"), "{read}");
+        let (bad, others) = tool(&ops_mcp, "agents", json!({}));
+        assert!(!bad && others.contains("- sales"), "{others}");
+        // a tool for messages or files is no tool of the team any more
+        for gone in ["message", "wait_for_work", "files"] {
+            let (bad, said) = tool(&mcp, gone, json!({}));
+            assert!(bad && said.contains("is no tool of this workspace"), "{gone}: {said}");
+        }
 
         // a tool of the old application layer is no tool of the team
         for old in ["site_get_context", "new_tab", "sql", "workspace", "guide"] {

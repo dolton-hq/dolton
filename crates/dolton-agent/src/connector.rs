@@ -55,8 +55,6 @@ pub struct About {
     pub reads: Option<bool>,
     /// The act in plain words: the product's own title of the tool, else its name in words.
     pub act: String,
-    /// The conversation that the agent works on; empty: none.
-    pub thread: String,
 }
 
 /// The name of a tool in words: "save_issue" is "Save issue".
@@ -298,7 +296,7 @@ impl Relay {
             "task": op["task"].as_str().unwrap_or(""),
             "ok": ran.is_some(),
             "ms": took.as_millis() as u64,
-            "reads": about.reads, "act": about.act, "thread": about.thread,
+            "reads": about.reads, "act": about.act, "thread": "",
             // the talk puts an act between the messages of the same second
             "at_ms": at_ms,
             "arguments": if op["arguments"].is_object() { cut(op["arguments"].to_string()) } else { String::new() },
@@ -395,11 +393,6 @@ impl Relay {
                 .collect()
         })
         .unwrap_or_default()
-    }
-
-    /// The lines of the talk: what the agents changed in the connected products (`lines`).
-    pub fn act_lines(&self) -> Vec<Value> {
-        lines(&self.0 .0.lock().unwrap().acts)
     }
 }
 
@@ -637,44 +630,6 @@ mod did_tests {
             .collect();
         assert_eq!(counts, [2, 1, 1, 1, 2, 1], "{all:?}");
         assert_eq!(all[0]["at"], 90_000);
-    }
-
-    #[test]
-    fn a_call_that_the_product_refused_did_not_run_and_a_read_is_no_act() {
-        let relay = Relay::default();
-        let refused =
-            json!({"isError": true, "content": [{"type": "text", "text": "The cycle is locked."}]});
-        let changes = About {
-            reads: Some(false),
-            act: "Close cycle".into(),
-            thread: "ws#1".into(),
-        };
-        let op = json!({"call": "close_cycle", "why": "the cycle ended"});
-        relay.record("t2", "builder", &op, &Ok(refused), Duration::ZERO, &changes);
-        let reads = About {
-            reads: Some(true),
-            ..Default::default()
-        };
-        relay.record(
-            "t2",
-            "builder",
-            &json!({"call": "get_issue", "why": "look"}),
-            &Ok(json!({})),
-            Duration::ZERO,
-            &reads,
-        );
-        let deed = &relay.did(0)[0];
-        assert_eq!(
-            (
-                deed["ok"].clone(),
-                deed["error"].clone(),
-                deed["result"].clone()
-            ),
-            (json!(false), json!("The cycle is locked."), json!(""))
-        );
-        let all = relay.act_lines();
-        assert_eq!(all.len(), 1, "{all:?}");
-        assert_eq!(all[0]["items"][0]["act"], "Close cycle");
     }
 
     #[test]

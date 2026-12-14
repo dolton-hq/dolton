@@ -164,7 +164,6 @@ fn start() -> (
     tokio::runtime::Runtime,
 ) {
     let (tmp, base, h) = common::team();
-    firm_kind(&base);
     let rt = tokio::runtime::Runtime::new().unwrap();
     let door: Shared = Arc::new(Mutex::new(Door {
         team: base.clone(),
@@ -234,55 +233,9 @@ fn dolton(home: &std::path::Path, args: &[&str]) -> (String, bool) {
     )
 }
 
-/// The person gives the new agent a first task.
-/// The person starts the kind Firm: a folder of the drive, and the page that says its shape.
-fn firm_kind(base: &str) {
-    let (said, refused) = common::api(
-        base,
-        "/api/drive",
-        json!({"command": "write", "path": "/drive/team/objects/Firm/SKILL.md",
-        "text": "# Firm\n\nOne file for each firm, as `acme.json`: name, country (two letters), stage.\n"}),
-    );
-    assert!(!refused, "{said}");
-}
-
-fn first_task(h: &Http, agent: &str, firm: &str) {
-    let text = format!("Welcome. A first task: add the firm {firm} to the firms of the workspace (its country is DE), then tell me that it is there.");
-    h.inbox
-        .asks
-        .open("yara", &text, agent, &json!({"text": text}))
-        .unwrap();
-    h.inbox.refresh();
-}
-
-fn done(base: &str, agent: &str, firm_id: &str, took: std::time::Duration) {
-    // the first task is finished: the firm is a file, made by this agent
-    let path = format!("/drive/team/objects/Firm/{firm_id}.json");
-    let (read, _) = common::api(base, "/api/drive", json!({"command": "read", "path": path}));
-    let (history, _) = common::api(
-        base,
-        "/api/drive",
-        json!({"command": "history", "path": path}),
-    );
-    assert!(
-        read.contains("\"country\": \"DE\"") && history.contains(agent),
-        "{read}\n{history}"
-    );
-    // it wrote its own card
-    let cards = common::get(base, "/api/talk/agents").to_string();
-    assert!(
-        cards.contains("I joined by the prompt page"),
-        "{agent}: {cards}"
-    );
-    assert!(
-        took.as_secs() < 600,
-        "{agent} took {took:?}: more than 10 minutes"
-    );
-}
-
 #[test]
-fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_finishes_a_first_task() {
-    let (_tmp, base, h, door, origin, _rt) = start();
+fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_uses_the_workspace() {
+    let (_tmp, base, _h, door, origin, _rt) = start();
     let started = Instant::now();
     // all that the agent gets is one line with the address of the page
     let page = ureq::get(&format!("{origin}/prompt.md"))
@@ -337,7 +290,7 @@ fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_finishes_a_fi
     let token: Value = take(verifier).unwrap().into_json().unwrap();
     let bearer = format!("Bearer {}", token["access_token"].as_str().unwrap());
 
-    // its tools are the six of the MCP server
+    // its tools are the three of the MCP server
     let rpc = |session: Option<&str>, body: Value| {
         let mut req = ureq::post(&server)
             .set("authorization", &bearer)
@@ -378,7 +331,7 @@ fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_finishes_a_fi
     );
     assert_eq!(
         tools["result"]["tools"].as_array().unwrap().len(),
-        6,
+        3,
         "{tools}"
     );
     // the check of the page: one call that only reads says which agent this is
@@ -388,23 +341,23 @@ fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_finishes_a_fi
     );
     let who = call("agents", json!({"access": true}));
     assert!(who.contains("You are the agent chief-of-staff-2"), "{who}");
-    call(
-        "agents",
-        json!({"card": "I joined by the prompt page. Ask me for the next step of a firm."}),
+    // a first piece of work through the gateway: it makes an application and reads its tools
+    let made = call("setup", json!({"make": "Firms"}));
+    assert!(
+        made.contains("\"Firms\" is an application of the workspace now"),
+        "{made}"
     );
-    call(
-        "files",
-        json!({"command": "read", "path": "/drive/team/objects/Firm/SKILL.md"}),
+    let tools_of = call("app", json!({"tab": "Firms"}));
+    assert!(!tools_of.trim().is_empty(), "{tools_of}");
+    // the roster names it with its program, and the applications hold what it made
+    let roster = common::get(&base, "/api/talk/agents").to_string();
+    assert!(
+        roster.contains("\"name\":\"chief-of-staff-2\"") && roster.contains("Grok Bot"),
+        "{roster}"
     );
-    first_task(&h, "chief-of-staff-2", "Larkfield");
-    let work = call("wait_for_work", json!({"timeout_s": 10}));
-    assert!(work.contains("add the firm Larkfield"), "{work}");
-    let made = call(
-        "files",
-        json!({"command": "write", "path": "/drive/team/objects/Firm/larkfield.json", "text": "{\n  \"name\": \"Larkfield\",\n  \"country\": \"DE\"\n}\n"}),
-    );
-    let _ = made;
-    done(&base, "chief-of-staff-2", "larkfield", started.elapsed());
+    let apps = common::get(&base, "/api/applications").to_string();
+    assert!(apps.contains("\"title\":\"Firms\""), "{apps}");
+    assert!(started.elapsed().as_secs() < 600, "more than 10 minutes");
     // a token that the door does not know opens nothing
     let no = ureq::post(&server)
         .set("authorization", "Bearer made-up")
@@ -412,48 +365,21 @@ fn a_program_that_signs_in_by_itself_joins_from_the_page_alone_and_finishes_a_fi
     assert!(matches!(no, Err(ureq::Error::Status(401, _))));
 }
 
-/// Measure 9: the command line equals MCP. Each of the six tools is called once by MCP
-/// in one team and once by the command line in a second team that starts the same: the
-/// answers are the same, word for word (but for the times).
+/// The command line equals MCP. Each of the three tools is called by MCP in one team
+/// and by the command line in a second team that starts the same: the answers are the
+/// same, word for word (but for the times).
 #[test]
 fn each_tool_gives_the_same_answer_by_mcp_and_by_the_command_line() {
     // the same calls, in the same order, by each way
     let calls: Vec<(&str, Value)> = vec![
-        ("agents", json!({"card": "I write the first messages."})),
+        ("agents", json!({})),
         ("setup", json!({"make": "Notes"})),
         ("app", json!({"tab": "Notes"})),
-        (
-            "files",
-            json!({"command": "write", "path": "/drive/team/sales/plan.md", "text": "# Plan\n\nTen firms in December.\n", "why": "the plan of the month", "source": "the talk of 30 Nov"}),
-        ),
-        (
-            "files",
-            json!({"command": "write", "path": "/drive/team/objects/Campaign/wave-1.json", "text": "{\"name\": \"Wave 1\", \"aim\": \"A first talk with ten payment firms\"}"}),
-        ),
-        (
-            "files",
-            json!({"command": "write", "path": "/drive/team/objects/Campaign/wave-1.json", "if_version": 7, "text": "{\"aim\": \"x\"}"}),
-        ),
-        (
-            "files",
-            json!({"command": "find", "query": "Wave", "path": "/drive/team/objects"}),
-        ),
+        ("app", json!({"tab": "Nothing"})),
         ("agents", json!({"access": true})),
-        (
-            "message",
-            json!({"to": "claude-code", "text": "Which firms of Wave 1 have a person?"}),
-        ),
-        (
-            "message",
-            json!({"to": "nobody", "text": "Is anyone there?"}),
-        ),
-        (
-            "files",
-            json!({"command": "write", "path": "/drive/inbox/claude-code/wave.md", "text": "A file is no message."}),
-        ),
-        ("message", json!({"with": "claude-code"})),
-        ("wait_for_work", json!({"timeout_s": 1})),
-        ("agents", json!({"record": "team", "system": "Drive"})),
+        ("setup", json!({"invite": "codex"})),
+        ("agents", json!({"record": "team"})),
+        ("agents", json!({"record": "claude-code"})),
     ];
     // a time is not the same in two runs: each digit counts as the same
     let same = |t: &str| {
@@ -461,24 +387,8 @@ fn each_tool_gives_the_same_answer_by_mcp_and_by_the_command_line() {
             .map(|c| if c.is_ascii_digit() { '0' } else { c })
             .collect::<String>()
     };
-    let team = || {
-        let (tmp, base, h) = common::team();
-        firm_kind(&base);
-        // a message of the person waits for the agent, so that reply has its conversation
-        h.inbox
-            .asks
-            .open(
-                "yara",
-                "How many firms are in Wave 1?",
-                "gtm",
-                &json!({"text": "How many firms are in Wave 1?"}),
-            )
-            .unwrap();
-        h.inbox.refresh();
-        (tmp, base)
-    };
-    let (_a, by_mcp) = team();
-    let (b, by_cli) = team();
+    let (_a, by_mcp, _) = common::team();
+    let (b, by_cli, _) = common::team();
     let mcp = common::Mcp::open(&by_mcp, "gtm", "grok-bot");
     let home = b.path().join("cli-home");
     let cli = |tool: &str, input: &Value| {
@@ -497,24 +407,13 @@ fn each_tool_gives_the_same_answer_by_mcp_and_by_the_command_line() {
             ],
         )
     };
-    // the same list of tools: none that plans the work, checks a kind or sends a message to an agent
+    // the same list of tools: none that plans the work, keeps files or sends a message
     let listed: Vec<String> = mcp
         .tools()
         .iter()
         .map(|t| t["name"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(
-        listed,
-        [
-            "agents",
-            "setup",
-            "app",
-            "message",
-            "wait_for_work",
-            "files"
-        ],
-        "{listed:?}"
-    );
+    assert_eq!(listed, ["agents", "setup", "app"], "{listed:?}");
     let (words, refused) = dolton(
         &home,
         &[
@@ -550,22 +449,25 @@ fn each_tool_gives_the_same_answer_by_mcp_and_by_the_command_line() {
         l.sort();
         l
     });
+    // a tool that is gone says which tools there are
+    let (gone, refused) = mcp.call("files", json!({"command": "list"}));
+    assert!(
+        refused && gone.contains("Its tools are app, setup and agents"),
+        "{gone}"
+    );
     // the friendly form of the command line is the same call
-    let (kinds, _) = dolton(
+    let (friendly, _) = dolton(
         &home,
         &[
             "--url",
             &format!("{by_cli}/mcp"),
             "--agent",
             "gtm",
-            "files",
-            "read",
-            "/drive/team/objects/Campaign/wave-1.json",
+            "apps",
+            "tools",
+            "Notes",
         ],
     );
-    let (read, _) = mcp.call(
-        "files",
-        json!({"command": "read", "path": "/drive/team/objects/Campaign/wave-1.json"}),
-    );
-    assert_eq!(same(&kinds), same(read.trim()));
+    let (by_tool, _) = mcp.call("app", json!({"tab": "Notes"}));
+    assert_eq!(same(&friendly), same(by_tool.trim()));
 }

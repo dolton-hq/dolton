@@ -483,6 +483,9 @@ pub fn start_line(ws: &Workspace, agent: &str) -> Option<String> {
         .map(|t| {
             if t.hosted {
                 format!("{} (lives in the workspace)", t.title)
+            } else if let Some(i) = &t.installed {
+                // the address of its container is for Dolton only
+                format!("{} (installed from {})", t.title, i.source)
             } else {
                 format!("{} ({})", t.title, address_of(t))
             }
@@ -490,7 +493,7 @@ pub fn start_line(ws: &Workspace, agent: &str) -> Option<String> {
         .collect();
     (!names.is_empty()).then(|| {
         format!(
-            "The applications of the team: {}. Use an application through Dolton: app with tab (its name) lists its tools, and app with tab and tool runs one. Dolton keeps what you did there. For an application with no tools here, use your own tools, and write what you did into the drive of the team (files), with the application as its source.",
+            "The applications of the team: {}. Use an application through Dolton: app with tab (its name) lists its tools, and app with tab and tool runs one. Dolton keeps what you did there. For an application with no tools here, use your own tools.",
             names.join(", ")
         )
     })

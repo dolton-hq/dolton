@@ -63,10 +63,9 @@ pub fn run(dir: &Path, trash: &Trash, stop: &AtomicBool) {
 }
 
 /// The roster holds the agents that connected. A member that no session ever started
-/// for (no entry of it in `log.md`), that has no wake, and that is not the record of a
-/// session (an agent of one session, which joined at its start) never ran: the messages
-/// addressed to it would wait forever. It leaves the roster. An ended session stays: it
-/// is an author of the conversations. The names that left, in the order of the roster.
+/// for (no entry of it in `log.md`), and that is not the record of a session (an agent of
+/// one session, which joined at its start) never ran. It leaves the roster. An ended
+/// session stays: the record names it. The names that left, in the order of the roster.
 pub fn forget_never_connected(dir: &Path) -> Result<Vec<String>> {
     let mut ws = Workspace::load(dir)?;
     let log = crate::journal::read_log(dir);
@@ -74,10 +73,7 @@ pub fn forget_never_connected(dir: &Path) -> Result<Vec<String>> {
         .agents
         .iter()
         .filter(|a| {
-            a.wake.is_none()
-                && a.session.is_none()
-                && a.started.is_none()
-                && !log.iter().any(|e| e.agent == a.name)
+            a.session.is_none() && a.started.is_none() && !log.iter().any(|e| e.agent == a.name)
         })
         .map(|a| a.name.clone())
         .collect();
@@ -148,12 +144,20 @@ mod tests {
             "",
         )
         .unwrap();
+        // (a wake of an agent is a thing of an older version: the file still loads)
         assert_eq!(
             forget_never_connected(d).unwrap(),
-            vec!["analyst".to_string()]
+            vec!["analyst".to_string(), "bot".to_string()]
         );
         let ws = Workspace::load(d).unwrap();
-        assert_eq!(ws.agents.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["claude-code", "bot", "claude-code-k3x9"], "a session started for claude-code; bot has a wake; an ended session stays on the record");
+        assert_eq!(
+            ws.agents
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>(),
+            ["claude-code", "claude-code-k3x9"],
+            "a session started for claude-code; an ended session stays on the record"
+        );
         assert!(forget_never_connected(d).unwrap().is_empty(), "once");
     }
 }

@@ -88,9 +88,9 @@ async fn the_public_port_takes_passes_of_the_door_only_and_an_agent_comes_in_at_
         let mcp = |p: &str, body: Value| call(a.post(&format!("{open}/mcp")).set(pass::HEADER, p).set("Mcp-Session-Id", &session), Some(body));
         assert_eq!(mcp(&sales, json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).0, 202);
         let (_, tools, _) = mcp(&sales, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
-        assert!(tools["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "wait_for_work"));
+        assert!(tools["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "app"));
         let (_, w, _) = mcp(&sales, json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "agents", "arguments": {}}}));
-        assert!(w["result"]["content"][0]["text"].as_str().unwrap().contains("Your card is empty"), "{w}");
+        assert!(w["result"]["content"][0]["text"].as_str().is_some_and(|t| !t.is_empty()), "{w}");
         assert_eq!(mcp(&mk("agent", "finance", "acme"), json!({"jsonrpc": "2.0", "id": 4, "method": "tools/list"})).0, 404, "another agent does not reach the session");
         assert_eq!(a.delete(&format!("{open}/mcp")).set(pass::HEADER, &sales).set("Mcp-Session-Id", &session).call().unwrap().status(), 200);
         assert_eq!(mcp(&sales, json!({"jsonrpc": "2.0", "id": 5, "method": "tools/list"})).0, 404, "the session ended");
@@ -150,13 +150,6 @@ async fn a_member_changes_only_an_agent_of_their_own_and_an_owner_changes_each()
                 None,
             )
         };
-        let card = |p: &str, name: &str| {
-            call(
-                a.post(&format!("{open}/api/talk/card"))
-                    .set(pass::HEADER, p),
-                Some(json!({"agent": name, "card": "Changed."})),
-            )
-        };
         let eli = mk("eli", "member");
         // the agent of another person, and the team's agent of no person: refused, and they stay
         for other in ["codex", "old-bot"] {
@@ -166,102 +159,14 @@ async fn a_member_changes_only_an_agent_of_their_own_and_an_owner_changes_each()
                 said["error"].as_str().unwrap().contains("another person"),
                 "{said}"
             );
-            assert_eq!(card(&eli, other).0, 400);
         }
         assert_eq!(names(&eli), ["codex", "codex-eli", "old-bot"]);
-        // their own agent: its card, and its removal
-        assert_eq!(card(&eli, "codex-eli").0, 200);
+        // their own agent: its removal
         assert_eq!(remove(&eli, "codex-eli").0, 200);
         // an owner changes each agent; a pass of a gateway that names no role is as before
-        assert_eq!(card(&mk("pat", "owner"), "old-bot").0, 200);
         assert_eq!(remove(&mk("pat", "owner"), "old-bot").0, 200);
         assert_eq!(remove(&mk("pat", ""), "codex").0, 200);
         assert!(names(&eli).is_empty());
-    })
-    .await
-    .unwrap();
-}
-
-/// The gateway's runner is no person of the team: its pass opens the one address that
-/// does what is due, and its name is not put on the list of the people.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_pass_of_the_runner_opens_one_address_and_makes_no_person() {
-    let tmp = tempfile::tempdir().unwrap();
-    let ws = tmp.path().to_path_buf();
-    std::fs::write(
-        ws.join("workspace.json"),
-        json!({"name": "Acme", "person": "pat", "agents": [{"name": "codex", "role": "", "person": "pat"}]}).to_string(),
-    )
-    .unwrap();
-    let keys = tempfile::tempdir().unwrap();
-    let door = pass::keygen(keys.path()).unwrap();
-    let key = keys.path().join("door.pk8");
-    let gate = pass::Gate::new(&door, "acme").unwrap();
-    let ws2 = ws.clone();
-    let open = tokio::task::spawn_blocking(move || {
-        http::serve_public("127.0.0.1:0", Http::new(&ws2), gate).unwrap()
-    })
-    .await
-    .unwrap();
-    let a = ureq::AgentBuilder::new().redirects(0).build();
-    tokio::task::spawn_blocking(move || {
-        let runner = pass::make(
-            &key,
-            "acme",
-            "person",
-            dolton_core::pass::RUNNER,
-            "runner",
-            "Dolton",
-            2,
-        )
-        .unwrap();
-        let (code, said, _) = call(
-            a.post(&format!("{open}/api/runner/tick"))
-                .set(pass::HEADER, &runner),
-            Some(json!({})),
-        );
-        assert_eq!(code, 200, "{said}");
-        // each other address is closed for it: the objects, the files, the rules
-        for (path, body) in [
-            ("/api/objects", Some(json!({"command": "kinds"}))),
-            (
-                "/api/drive/access",
-                Some(json!({"path": "/drive/team", "write": []})),
-            ),
-            ("/api/workspace", None),
-        ] {
-            let req = if body.is_some() {
-                a.post(&format!("{open}{path}"))
-            } else {
-                a.get(&format!("{open}{path}"))
-            };
-            let (code, said, _) = call(req.set(pass::HEADER, &runner), body);
-            assert_eq!(code, 403, "{path}: {said}");
-            assert_eq!(said["code"], "runner_only", "{path}: {said}");
-        }
-        // and it is no person of the team
-        let kept: Value =
-            serde_json::from_str(&std::fs::read_to_string(ws.join("workspace.json")).unwrap())
-                .unwrap();
-        assert!(
-            !kept.to_string().contains(dolton_core::pass::RUNNER),
-            "{kept}"
-        );
-        // a person that the gateway names is put on the list, as before
-        let eli = pass::make(&key, "acme", "person", "eli", "member", "Eli Novak", 2).unwrap();
-        assert_eq!(
-            call(
-                a.get(&format!("{open}/api/workspace"))
-                    .set(pass::HEADER, &eli),
-                None
-            )
-            .0,
-            200
-        );
-        let kept: Value =
-            serde_json::from_str(&std::fs::read_to_string(ws.join("workspace.json")).unwrap())
-                .unwrap();
-        assert!(kept["people"].to_string().contains("eli"), "{kept}");
     })
     .await
     .unwrap();

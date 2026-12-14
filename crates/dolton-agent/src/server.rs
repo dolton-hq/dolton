@@ -299,7 +299,6 @@ fn serve(
     };
     let trash = http.trash.clone();
     let public_http = http.clone();
-    let keeper = http.clone();
     let bound = crate::http::serve(port, http)?;
     eprintln!("dolton-agent ready: {bound}/");
     if let (Some(addr), Some(gate)) = (&public, gate) {
@@ -311,14 +310,6 @@ fn serve(
     if let Err(e) = service::write_service_file(&workspace, &bound) {
         tracing::warn!("{} could not be written: {e:#}", service::SERVICE_FILE);
     }
-    // at the start and each hour: the messages between agents that are older than the
-    // workspace keeps them leave it
-    std::thread::spawn(move || loop {
-        if let Err(e) = crate::http::forget_old_messages(&keeper) {
-            tracing::warn!("old messages could not be removed: {e:#}");
-        }
-        std::thread::sleep(service::PURGE_EVERY);
-    });
     // at the start and each day: is a newer release of Dolton out (`update`)
     let home = workspace.clone();
     std::thread::spawn(move || loop {
