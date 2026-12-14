@@ -174,9 +174,35 @@ pub struct Tab {
     /// there, and uses it only after a person confirms it. Empty: none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mcp_named: String,
+    /// An application that Dolton installed from a repository and runs in a container
+    /// (`crate::recipe`). None: it is no installed application.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<Installed>,
     /// What the file holds for the tab beyond these fields: kept as it is, and not read.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, Value>,
+}
+
+/// What the workspace keeps of an application that Dolton installed from a repository.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Installed {
+    /// Its name in its address for people and in Docker: small letters, digits and `-`.
+    pub name: String,
+    /// The repository that it comes from: `github.com/<owner>/<name>`.
+    pub source: String,
+    /// Where its container answers. Only Dolton sends requests there.
+    pub address: String,
+    /// How it knows a person: `one`, `header` or `own` (`crate::recipe::Recipe::people`).
+    #[serde(default)]
+    pub people: String,
+    /// With `header`: the header in which Dolton gives it the person.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub person_header: String,
+    /// The person who installed it, and when (seconds since 1970).
+    #[serde(default)]
+    pub by: String,
+    #[serde(default)]
+    pub at: u64,
 }
 
 fn is_zero(n: &u32) -> bool {

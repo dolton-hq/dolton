@@ -131,6 +131,9 @@ struct Inner {
     key: LessSafeKey,
     /// http on this computer is allowed (a test, a product on this computer).
     local: bool,
+    /// The containers of the applications that Dolton installed (`host:port`): plain
+    /// http to them is allowed, and to no other address that is not public.
+    inside: Arc<Mutex<std::collections::HashSet<String>>>,
     pending: Mutex<HashMap<String, Pending>>,
     /// The MCP session of each person in each connector app at its product, in memory.
     sessions: Mutex<HashMap<(String, String), Option<String>>>,
@@ -280,9 +283,25 @@ impl Signins {
             dir,
             key,
             local,
+            inside: Default::default(),
             pending: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
         })))
+    }
+
+    /// The `host:port` of an address of plain http; none for another address.
+    fn netloc(url: &str) -> Option<String> {
+        let u = url::Url::parse(url.trim()).ok()?;
+        (u.scheme() == "http").then(|| Some(format!("{}:{}", u.host_str()?, u.port()?)))?
+    }
+
+    /// The service may reach the container of an installed application at `address`
+    /// (`http://<host>:<port>`, with or without a path). Dolton started that container
+    /// itself, so the address is no choice of a person or an agent.
+    pub fn allow_inside(&self, address: &str) {
+        if let Some(n) = Self::netloc(address) {
+            self.0.inside.lock().unwrap().insert(n);
+        }
     }
 
     // ---------------------------------------------------------- the store
@@ -401,10 +420,14 @@ impl Signins {
 
     fn agent(&self) -> ureq::Agent {
         let local = self.0.local;
+        let inside = self.0.inside.clone();
         ureq::AgentBuilder::new()
             .redirects(0)
             .user_agent("Dolton")
-            .resolver(move |n: &str| dolton_core::outbound::resolve(n, local))
+            .resolver(move |n: &str| {
+                let own = inside.lock().unwrap().contains(n);
+                dolton_core::outbound::resolve(n, local || own)
+            })
             .build()
     }
 
@@ -413,9 +436,10 @@ impl Signins {
     fn checked(&self, url: &str) -> Result<String> {
         let u = url::Url::parse(url.trim()).map_err(|_| anyhow!("{url:?} is no address"))?;
         let here = matches!(u.host_str(), Some("127.0.0.1") | Some("localhost"));
+        let own = Self::netloc(url).is_some_and(|n| self.0.inside.lock().unwrap().contains(&n));
         match u.scheme() {
             "https" => {}
-            "http" if self.0.local && here => {}
+            "http" if (self.0.local && here) || own => {}
             _ => bail!("{url:?} is not an https address"),
         }
         if !u.username().is_empty() || u.password().is_some() {

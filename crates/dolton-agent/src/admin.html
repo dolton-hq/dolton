@@ -639,9 +639,12 @@ const pages = {
 
 };
 
-const appKind = (t) => ({ hosted: "Lives in this workspace", mcp: "An MCP server", web: "A website" }[t.kind] || esc(t.kind || ""));
+const appKind = (t) => t.installed ? "Installed from GitHub" : ({ hosted: "Lives in this workspace", mcp: "An MCP server", web: "A website" }[t.kind] || esc(t.kind || ""));
 const hostOf = (address) => { try { return new URL(address).host; } catch (e) { return String(address || ""); } };
-const appLine = (t) => appKind(t) + (t.kind !== "hosted" && t.address ? " · " + esc(hostOf(t.address)) : "");
+// the address of an installed application for people: its own name in front of the host of the workspace
+const doorOf = (t) => location.protocol + "//" + t.installed.name + "." + (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? "localhost" : location.hostname) + (location.port ? ":" + location.port : "");
+const peopleWords = (t) => ({ header: "each person is themself in it", own: "it has its own sign-in", one: "one user for the team" }[t.installed.people] || "");
+const appLine = (t) => appKind(t) + (t.installed ? " · " + esc(t.installed.source.replace(/^github\.com\//, "")) : t.kind !== "hosted" && t.address ? " · " + esc(hostOf(t.address)) : "");
 const signWords = (t) => t.signed_in === null || t.signed_in === undefined ? "no sign-in" : t.open ? "needs no sign-in" : t.signed_in ? "<span class='dot ok'></span>you are signed in" : "<span class='dot off'></span>you are not signed in";
 // what a rule of an application says, in words
 function ruleWords(r) {
@@ -695,14 +698,14 @@ async function appView() {
       (t.kind === "mcp" && !needs ? "<h3>What the agents can do here</h3>" + (tools.tools.length ? "<table><tr><th>Tool</th><th>What it does</th><th></th></tr>" + tools.tools.map((x) => "<tr><td class='mono'>" + esc(x.name) + "</td><td>" + esc(String(x.description || "").split("\n")[0].slice(0, 220)) + "</td><td class='soft'>" + (x.deletes ? "deletes" : x.reads ? "only reads" : "changes") + "</td></tr>").join("") + "</table>" : "<p class='note'>" + esc(tools.why || "It gives no tools.") + "</p>") : "") +
       "<h3>What the agents did here</h3>" + traceTable(rec.entries.filter((e) => e.who !== "Dolton").slice(-30));
   }
-  show(pageTop([["Applications", "data-back"], [t.title]], (needs ? "<button class='main' id='app-in'>Sign in</button>" : "") + (t.kind !== "hosted" && t.address ? "<button id='app-site'>Open " + esc(hostOf(t.address)) + "</button>" : "") + "<button id='app-set'>" + ic("gear") + "Settings</button>") +
+  show(pageTop([["Applications", "data-back"], [t.title]], (needs ? "<button class='main' id='app-in'>Sign in</button>" : "") + (t.installed ? "<button class='main' id='app-site'>Open " + esc(t.title) + "</button>" : t.kind !== "hosted" && t.address ? "<button id='app-site'>Open " + esc(hostOf(t.address)) + "</button>" : "") + "<button id='app-set'>" + ic("gear") + "Settings</button>") +
     (state.said ? "<p class='err'>" + esc(state.said) + "</p>" : "") + callsHtml(held) + inside);
   state.said = "";
   traceWire();
   needsWire(() => appView().catch(fail));
   main.querySelector("[data-back]").onclick = () => { location.hash = "#applications"; };
   by("app-set").onclick = () => { location.hash = "#applications/" + encodeURIComponent(t.id) + "/settings"; };
-  if (by("app-site")) by("app-site").onclick = () => window.open(new URL(t.address).origin, "_blank", "noopener");
+  if (by("app-site")) by("app-site").onclick = () => window.open(t.installed ? doorOf(t) : new URL(t.address).origin, "_blank", "noopener");
   if (by("app-in")) by("app-in").onclick = async () => { try { if (await signIn(t.id)) await appView(); } catch (e) { fail(e); } };
 }
 
@@ -730,7 +733,7 @@ async function appSettings() {
   const level = (a) => (t.off || []).includes(a) ? "off" : (t.read || []).includes(a) ? "read" : "write";
   const needs = t.signed_in === false;
   show(pageTop([["Applications", "data-back"], [t.title, "data-app-back"], ["Settings"]], (needs ? "<button class='main' id='app-in'>Sign in</button>" : t.signed_in && !t.open ? "<button id='app-out'>Sign out</button>" : "") + "<button id='app-gone'>Remove</button>") +
-    "<p class='facts'><span>" + appKind(t) + "</span>" + (t.address ? "<span class='mono'>" + esc(t.address) + "</span>" : "") + "<span>" + signWords(t) + "</span></p>" +
+    "<p class='facts'><span>" + appKind(t) + "</span>" + (t.address ? "<span class='mono'>" + esc(t.address) + "</span>" : "") + "<span>" + (t.installed ? peopleWords(t) : signWords(t)) + "</span></p>" +
     "<div class='sec'><h3>Accessible by</h3><span class='soft' id='acc-said'></span></div>" + (!t.gateway ? "<p class='note'>The agents do not reach this application through Dolton.</p>" : all.agents.length ? "<ul class='rows acc'>" + all.agents.map((a) => "<li>" + mark(a.name) + "<span class='cut'>" + esc(a.display || a.name) + "</span><select data-level='" + esc(a.name) + "'>" +
       levels.map((l) => "<option value='" + l + "'" + (l === level(a.name) ? " selected" : "") + ">" + ({ off: "Off", read: "Read only", write: "Read and write" }[l]) + "</option>").join("") + "</select></li>").join("") + "</ul>" : "<p class='note'>No agent yet.</p>") +
     shareHtml + versionsHtml +

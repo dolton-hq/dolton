@@ -149,6 +149,18 @@ impl Sessions {
 }
 impl Http {
     pub fn new(dir: &Path) -> Http {
+        let h = Http::made(dir);
+        // the containers of the installed applications: the service reaches their own
+        // MCP servers, at the addresses that the workspace kept
+        if let (Some(signins), Ok(ws)) = (&h.signins, h.load()) {
+            for t in ws.tabs.iter().filter(|t| t.installed.is_some()) {
+                signins.allow_inside(&t.connector);
+            }
+        }
+        h
+    }
+
+    fn made(dir: &Path) -> Http {
         Http {
             dir: dir.to_path_buf(),
             trash: Trash::new(dir),
@@ -218,7 +230,10 @@ impl Http {
         if req.hosted && !(connector.is_empty() && web.is_empty()) {
             bail!("an application that lives in the workspace has no address of its own");
         }
-        if !req.hosted && connector.is_empty() && web.is_empty() {
+        if req.installed.is_some() && (req.hosted || !web.is_empty()) {
+            bail!("an installed application is no website and does not live in the workspace");
+        }
+        if !req.hosted && req.installed.is_none() && connector.is_empty() && web.is_empty() {
             bail!("an application has the address of a product's MCP server or of a website");
         }
         // the code of an app that the team built and hosts somewhere else
@@ -237,6 +252,7 @@ impl Http {
             mcp_named: String::new(),
             connector,
             web,
+            installed: req.installed.clone(),
             rest: Default::default(),
         };
         ws.tabs.push(tab.clone());
@@ -410,6 +426,9 @@ pub struct NewTab {
     pub app: bool,
     /// An application that lives in the workspace: it has no address of its own.
     pub hosted: bool,
+    /// An application that Dolton installed from a repository: with `connector`, the
+    /// address of its own MCP server inside its container.
+    pub installed: Option<crate::workspace::Installed>,
 }
 
 /// A new agent of the roster: its name (the actor id), its role, and the
@@ -2271,6 +2290,7 @@ async fn post_applications(State(h): State<Http>, pass: Pass, Json(body): Json<V
                 bail!("no application {id:?} in the team");
             }
             h.remove_tab(id)?;
+            crate::door::forget(&h);
             // an application that lived in the workspace: its folder is set aside, not
             // removed, and a later application with the same id starts empty
             crate::inapp::set_aside(&h, id);
@@ -2279,6 +2299,27 @@ async fn post_applications(State(h): State<Http>, pass: Pass, Json(body): Json<V
                 signins.remove_all(id);
             }
             return Ok(json!({"removed": id}));
+        }
+        // the command line of a person installed an application from a repository and
+        // started its container (`dolton install <link>`): the workspace keeps it, opens
+        // its door for people, and gives its tools to the agents
+        if !body["installed"].is_null() {
+            owner_only(&pass, "installs an application")?;
+            let me = person_of(&h, pass.as_ref().map(|w| &w.0)).id;
+            let tab = crate::applications::install(&h, &body["installed"], &me)?;
+            crate::door::forget(&h);
+            // its own MCP server asks for no sign-in: only Dolton reaches it
+            if let (Some(signins), false) = (&h.signins, tab.connector.is_empty()) {
+                signins.allow_inside(&tab.connector);
+                signins.remove_all(&tab.id);
+                let _ = signins.open_to(&tab.id, &tab.connector, &me);
+            }
+            return Ok(json!({
+                "id": tab.id, "title": tab.title,
+                "kind": crate::applications::kind_of(&tab).map(|k| k.as_str()),
+                "name": tab.installed.as_ref().map(|i| i.name.clone()),
+                "tools": !tab.connector.is_empty(),
+            }));
         }
         // a person installs an application: one that comes with Dolton (its name), one of
         // a repository on GitHub (its address), or the files of a folder that the command
@@ -2817,9 +2858,13 @@ pub fn serve(port: u16, h: Http) -> Result<String> {
                 // an address of the person asks for the key of the person's app, when an
                 // app gave this workspace one
                 let person = crate::guard::person_hash(&h.dir);
-                let app = crate::guard::local_for(router(h), person)
-                    .merge(pages)
-                    .into_make_service_with_connect_info::<std::net::SocketAddr>();
+                // an installed application has a host name of its own: its door stands
+                // before the check of the host
+                let app = crate::door::local_layer(
+                    crate::guard::local_for(router(h.clone()), person).merge(pages),
+                    h,
+                )
+                .into_make_service_with_connect_info::<std::net::SocketAddr>();
                 if let Err(e) = axum::serve(listener, app).await {
                     tracing::warn!("the http interface ended: {e}");
                 }
@@ -2975,7 +3020,12 @@ pub fn serve_public(addr: &str, h: Http, gate: crate::pass::Gate) -> Result<Stri
                 // their address lets them in, with no pass of the door
                 let app = health
                     .merge(crate::inapp::router(h.clone()))
-                    .merge(crate::pass::layer(router(h).layer(team), gate))
+                    // the door of an installed application stands behind the pass: the
+                    // pass says which person asks
+                    .merge(crate::pass::layer(
+                        crate::door::public_layer(router(h.clone()).layer(team), h),
+                        gate,
+                    ))
                     .into_make_service_with_connect_info::<std::net::SocketAddr>();
                 if let Err(e) = axum::serve(listener, app).await {
                     tracing::warn!("the public port ended: {e}");

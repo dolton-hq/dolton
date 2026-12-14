@@ -34,6 +34,7 @@ pub mod consent;
 pub mod copies;
 pub mod create;
 /// The drive of a team: one tree of files, each change with a version and a history.
+pub mod door;
 pub mod drive;
 pub mod extract;
 /// Which requests the service's own port answers: this computer only.
@@ -42,6 +43,7 @@ pub mod hosted;
 pub mod http;
 pub mod inapp;
 pub mod inbox;
+pub mod install;
 pub mod journal;
 pub mod kept;
 pub mod kit;
@@ -56,6 +58,7 @@ pub mod open;
 pub mod own_tool;
 pub mod pass;
 /// The one record of a team: calls, messages, file changes and steps of work, by time.
+pub mod recipe;
 pub mod record;
 /// The rules of a team at the door to its tools: a call against one is refused.
 pub mod rules;
@@ -63,6 +66,7 @@ pub mod search;
 pub mod server;
 pub mod service;
 pub mod signin;
+pub mod study;
 pub mod talk;
 pub mod trash;
 pub mod update;

@@ -141,13 +141,23 @@ pub fn install(
             println!("  dolton install {name:<12} {about}");
         }
         println!(
-            "An application of another person: dolton install https://github.com/<owner>/<name>"
+            "Any open-source application of a repository on GitHub: dolton install https://github.com/<owner>/<name>"
         );
         println!("An application in a folder of this computer: dolton install <folder>");
         return Ok(());
     };
     let (dir, url) = workspace(folder)?;
     let local = Path::new(&source);
+    // a repository on GitHub that holds an application of any kind: Dolton runs it in a
+    // container (`crate::install`). One in Dolton's own form (`dolton-app.json`: a page
+    // and records) lives in the workspace itself, as before
+    if !local.is_dir() {
+        if let Some(repo) = crate::recipe::source_of(&source) {
+            if crate::recipe::held(&repo).is_some() || !crate::install::is_own_form(&repo) {
+                return crate::install::by_link(&repo, title, &dir, &url, yes);
+            }
+        }
+    }
     let outside = local.is_dir() || source.starts_with("https://");
     // the page of an application from outside is the script of another person: the yes
     // is of a person at the keyboard, or of --yes; an agent that runs this gets no yes
@@ -227,6 +237,18 @@ pub fn export(name: &str, to: &Path, folder: Option<PathBuf>) -> Result<()> {
     println!("Write what it is into dolton-app.json (description). Put the folder in a repository on GitHub, and another person installs it:");
     println!("  dolton install https://github.com/<owner>/<name>");
     Ok(())
+}
+
+/// `dolton installed`: the applications that Dolton installed from a repository.
+pub fn apps(folder: Option<PathBuf>) -> Result<()> {
+    let (dir, url) = workspace(folder)?;
+    crate::install::list(&dir, &url)
+}
+
+/// `dolton remove <name>`: an installed application leaves the workspace.
+pub fn remove(name: &str, folder: Option<PathBuf>, data: bool) -> Result<()> {
+    let (dir, url) = workspace(folder)?;
+    crate::install::remove(name, &dir, &url, data)
 }
 
 fn copy(from: &Path, to: &Path, n: &mut usize) -> Result<()> {

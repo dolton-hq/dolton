@@ -21,8 +21,21 @@ extern "C" fn on_signal(_: libc::c_int) {
 /// The first words of the commands that run a workspace. Each other word is a command
 /// of an agent (`src/bin/dolton.rs`).
 pub const SERVICE: &[&str] = &[
-    "run", "open", "stop", "update", "create", "install", "export", "team", "check", "onboard",
-    "copies", "restore", "pass",
+    "run",
+    "open",
+    "stop",
+    "update",
+    "create",
+    "install",
+    "installed",
+    "remove",
+    "export",
+    "team",
+    "check",
+    "onboard",
+    "copies",
+    "restore",
+    "pass",
 ];
 
 #[derive(Parser)]
@@ -123,11 +136,13 @@ enum Cmd {
         #[arg(long)]
         workspace: Option<PathBuf>,
     },
-    /// Install an application in a workspace on this computer: one that comes with Dolton
-    /// (its name), one of a repository on GitHub (its address), or one in a folder of this
-    /// computer. With no source: the applications that come with Dolton
+    /// Install an application in a workspace on this computer. The link of a repository
+    /// on GitHub: Dolton runs the application of the repository in a container, with its
+    /// own sign-in in front and its tools for the agents of the team (your coding agent
+    /// studies a repository that Dolton does not know yet). A name: one that comes with
+    /// Dolton. A folder: one in Dolton's own form. With no source: what comes with Dolton
     Install {
-        /// A name, an address of GitHub (https://github.com/owner/name), or a folder
+        /// The link of a repository (https://github.com/owner/name), a name, or a folder
         source: Option<String>,
         /// The name of the application in the workspace (the default: its own name)
         #[arg(long)]
@@ -135,9 +150,28 @@ enum Cmd {
         /// The folder of the workspace
         #[arg(long)]
         workspace: Option<PathBuf>,
-        /// Allow the page of an application from outside now, with no question
+        /// Say yes now, with no question: to the run of an application of a repository,
+        /// or to the page of an application from outside
         #[arg(long)]
         yes: bool,
+    },
+    /// The applications that Dolton installed from a repository, and if each one runs
+    Installed {
+        /// The folder of the workspace
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+    },
+    /// Take an installed application out of a workspace: its containers stop and go. Its
+    /// data stay, unless --data
+    Remove {
+        /// The name of the application (`dolton installed` lists them)
+        name: String,
+        /// The folder of the workspace
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        /// Remove its data too
+        #[arg(long)]
+        data: bool,
     },
     /// Write an application of a workspace as a folder that another person installs: its
     /// page, and no records
@@ -440,6 +474,12 @@ where
             folder,
             workspace,
         } => crate::create::export(&name, &folder, workspace),
+        Cmd::Installed { workspace } => crate::create::apps(workspace),
+        Cmd::Remove {
+            name,
+            workspace,
+            data,
+        } => crate::create::remove(&name, workspace, data),
         Cmd::Copies { folder } => crate::open::copies(&folder),
         Cmd::Restore { folder, day } => crate::open::restore(&folder, day.as_deref()),
     }

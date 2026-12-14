@@ -709,7 +709,10 @@ const USAGE: &str = "dolton: the workspace of your firm at the command line.
   dolton update [<folder>]                 take the latest release of Dolton; with a folder, its workspace starts again with it
 
   dolton create <name>                     a new application in the workspace, from the starter; then tell your agent what you want
-  dolton install [<source>]                install an application: a name (dolton install shows them), a GitHub address, or a folder
+  dolton install <GitHub link>             any open-source application of a repository, for your team: Dolton runs it, with its sign-in in front and its tools for your agents
+  dolton install [<name>|<folder>]         an application that comes with Dolton (dolton install shows them), or one in a folder
+  dolton installed                         the applications that Dolton runs from a repository
+  dolton remove <name>                     take one of them out; its data stay (--data removes them)
   dolton export <name> <folder>            an application of the workspace as a folder that another person installs
   dolton run --help                        the other commands that run a workspace: run, team, check, copies, restore, pass
 

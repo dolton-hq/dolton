@@ -1,5 +1,25 @@
 # Changes
 
+## Not released yet
+
+- **Install any open-source application by its link.** `dolton install
+  https://github.com/<owner>/<name>` runs the application of a repository for the team,
+  in a container on the computer that runs the workspace (it needs Docker). Each person
+  of the workspace opens it at `<name>.localhost` behind Dolton, and each agent that is
+  connected to Dolton gets the tools of its own MCP server, with the level that a person
+  sets on the page of the application. No agent connects again.
+  - A recipe says how an application runs: `recipes/` of this repository holds the ones
+    that passed the check (the first: OpenSEO). For a repository with no recipe, the
+    coding agent of the computer (Claude Code, else Codex) reads the repository and
+    writes one; it runs no command. The person sees what will run and says yes first.
+  - The application learns the person from Dolton (`X-Forwarded-User`, and the header
+    that its recipe names). A browser cannot set these headers.
+  - `dolton installed` lists the applications that run; `dolton remove <name>` takes one
+    out (its data stay, unless `--data`).
+  - Not built yet: the same for a team on a server (the gateway must send the host of an
+    application to its team), a connection that changes its protocol (WebSocket), and
+    the keys of paid services from Dolton.
+
 ## 0.4.0
 
 - **A smaller service.** These parts are out, because no tool of the six needs them:

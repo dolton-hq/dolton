@@ -35,6 +35,9 @@ pub enum Kind {
     Web,
     /// It lives in the workspace (`crate::inapp`).
     Hosted,
+    /// Dolton installed it from a repository, and it has no tools for agents. (One that
+    /// has its own MCP server is `Mcp`: its tools go the way of a connected product.)
+    Installed,
 }
 
 impl Kind {
@@ -43,6 +46,7 @@ impl Kind {
             Kind::Mcp => "mcp",
             Kind::Web => "web",
             Kind::Hosted => "hosted",
+            Kind::Installed => "installed",
         }
     }
 }
@@ -159,6 +163,8 @@ pub fn kind_of(tab: &Tab) -> Option<Kind> {
         Some(Kind::Mcp)
     } else if !tab.web.is_empty() {
         Some(Kind::Web)
+    } else if tab.installed.is_some() {
+        Some(Kind::Installed)
     } else {
         // an app that was made in Dolton before: it is no connected application
         None
@@ -202,6 +208,104 @@ pub fn connect(h: &Http, link: &str, title: &str) -> Result<Tab> {
         web: (link.kind != Kind::Mcp).then(|| link.address.clone()),
         app: link.kind == Kind::Web,
         hosted: false,
+        installed: None,
+    })
+}
+
+/// Where the container of an installed application answers: plain HTTP, a host and a
+/// port, and nothing more. On a person's computer the host is this computer. On the
+/// machine of a team it is the name of the container in the network of the team, never a
+/// host of the internet: the door would send the requests of the people there.
+fn container_address(address: &str, local: bool) -> Result<String> {
+    let no = || anyhow::anyhow!("{address:?} is no address of a container of this machine");
+    let u = url::Url::parse(address.trim()).map_err(|_| no())?;
+    let host = u.host_str().unwrap_or("");
+    let plain = u.scheme() == "http"
+        && u.username().is_empty()
+        && u.password().is_none()
+        && matches!(u.path(), "" | "/")
+        && u.query().is_none()
+        && u.fragment().is_none();
+    let here = if local {
+        host == "127.0.0.1"
+    } else {
+        crate::recipe::is_name(host)
+    };
+    match (plain && here, u.port()) {
+        (true, Some(port)) => Ok(format!("http://{host}:{port}")),
+        _ => Err(no()),
+    }
+}
+
+/// The command line of a person installed an application from a repository and started
+/// its container (`crate::install`). The workspace keeps it: `new` holds its `name`, its
+/// `source`, its `title`, the `address` of its container, the path of its own MCP server
+/// (`tools`, empty: none), and how it knows a person (`people`, `person_header`). An
+/// application of the same repository that the workspace has already is changed, and
+/// keeps its id and the levels of the agents.
+pub fn install(h: &Http, new: &Value, by: &str) -> Result<Tab> {
+    let word = |k: &str| new[k].as_str().unwrap_or("").trim().to_string();
+    let (name, source) = (word("name"), word("source"));
+    if !crate::recipe::is_name(&name) {
+        bail!("{name:?} is no name of an application: small letters, digits and -");
+    }
+    if crate::recipe::source_of(&source).as_deref() != Some(source.as_str()) {
+        bail!("{source:?} is no repository of the form github.com/<owner>/<name>");
+    }
+    let address = container_address(&word("address"), crate::hosted::get().is_none())?;
+    let tools = word("tools");
+    if !(tools.is_empty() || tools.starts_with('/')) {
+        bail!("{tools:?} is no path of an MCP server");
+    }
+    let people = match word("people").as_str() {
+        "" => "one".to_string(),
+        p @ ("one" | "header" | "own") => p.to_string(),
+        p => bail!("`people` is one, header or own, not {p:?}"),
+    };
+    let person_header = word("person_header");
+    if (people == "header") == person_header.is_empty() {
+        bail!("the header of the person goes with `people` = `header`, and only with it");
+    }
+    let connector = if tools.is_empty() {
+        String::new()
+    } else {
+        crate::connector::address(&format!("{address}{tools}"))?
+    };
+    let installed = crate::workspace::Installed {
+        name: name.clone(),
+        source: source.clone(),
+        address,
+        people,
+        person_header,
+        by: by.to_string(),
+        at: crate::pass::now_s(),
+    };
+    let ws = h.load()?;
+    let same = |t: &&Tab| t.installed.as_ref().is_some_and(|i| i.source == source);
+    if let Some(have) = ws.tabs.iter().find(same) {
+        let id = have.id.clone();
+        return h.change_tab(&id, move |t| {
+            t.installed = Some(installed);
+            t.connector = connector;
+            Ok(())
+        });
+    }
+    if ws
+        .tabs
+        .iter()
+        .any(|t| t.installed.as_ref().is_some_and(|i| i.name == name))
+    {
+        bail!("the workspace has another application with the name {name:?}");
+    }
+    let title: String = match word("title").as_str() {
+        "" => name.clone(),
+        t => t.chars().take(60).collect(),
+    };
+    h.add_tab(&NewTab {
+        title,
+        connector: (!connector.is_empty()).then_some(connector),
+        installed: Some(installed),
+        ..Default::default()
     })
 }
 
@@ -250,9 +354,17 @@ pub fn list_for(h: &Http, reader: &str) -> Result<Vec<Value>> {
                     .and_then(|s| s.get(&t.id, reader))
                     .is_some_and(|k| crate::signin::public(&t.id, &k)["signed_in"] == true)
             });
+            // the address of a container is for Dolton only: people read the repository
+            let address = match &t.installed {
+                Some(i) => i.source.as_str(),
+                None => address_of(t),
+            };
             Some(json!({
                 "id": t.id, "title": t.title, "kind": kind.as_str(),
-                "address": address_of(t), "signed_in": signed_in,
+                "address": address, "signed_in": signed_in,
+                // an application that Dolton installed: its name in its address for
+                // people, its repository, and how it knows a person
+                "installed": t.installed.as_ref().map(|i| json!({"name": i.name, "source": i.source, "people": i.people})),
                 // a product that asks for no sign-in
                 "open": h.signins.as_ref().and_then(|s| s.get(&t.id, reader)).is_some_and(|k| k.is_open()),
                 "gateway": through_dolton(h, t), "off": t.off, "read": t.read, "daily": t.daily, "by_agent": t.by_agent,
