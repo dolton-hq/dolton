@@ -12,7 +12,8 @@
 //! Dolton sets the headers of the person as the door for people does (`crate::door`), and
 //! the agent cannot set them. The recipe says what the API needs beyond that (`api` in
 //! `crate::recipe`): fixed headers, and a key that a setting gave the application at its
-//! start.
+//! start. An API that goes by such a key knows one user, whoever asks: Dolton says so to
+//! the people and to the agents.
 //!
 //! The bridge is a route of the service on this machine only, and only the service calls
 //! it (`crate::signin` sends the calls of the agents there, as to a connected product):
@@ -68,11 +69,16 @@ pub fn is_address(address: &str, name: &str) -> bool {
 }
 
 /// The three tools of the bridge. `about` is what the recipe says of the API.
-fn tools(title: &str, about: &str) -> Value {
+fn tools(title: &str, about: &str, one_user: bool) -> Value {
     let headers = json!({"type": "object", "description": "More headers of the request, when the API needs them (a content type, a token of the page). Dolton sets the headers that say who you are.", "additionalProperties": {"type": "string"}});
     let path = json!({"type": "string", "description": "The path of the request, with its query: it starts with /."});
+    let who = if one_user {
+        "with the one key that this API takes: it knows one user, whoever asks"
+    } else {
+        "as a request of your own person"
+    };
     let note = format!(
-        "The request goes to {title} as a request of your own person. The answer is the status, the content type and the body. What the API is: {}",
+        "The request goes to {title} {who}. The answer is the status, the content type and the body. What the API is: {}",
         if about.is_empty() { "the recipe does not say; read the pages of the API first." } else { about }
     );
     json!([
@@ -260,7 +266,7 @@ async fn mcp(
         Ok::<Value, anyhow::Error>(match method.as_str() {
             "initialize" => json!({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
                 "serverInfo": {"name": format!("{} through Dolton", api.title), "version": env!("CARGO_PKG_VERSION")}}),
-            "tools/list" => json!({"tools": tools(&api.title, &api.about)}),
+            "tools/list" => json!({"tools": tools(&api.title, &api.about, api.headers.contains_key("Authorization"))}),
             "tools/call" => {
                 if person.is_empty() {
                     said("Dolton does not know the person of this call.", true)
@@ -319,7 +325,16 @@ mod tests {
 
     #[test]
     fn the_three_tools_say_what_they_do() {
-        let t = tools("Notes", "The API is under /api.");
+        let t = tools("Notes", "The API is under /api.", false);
+        assert!(t[0]["description"]
+            .as_str()
+            .unwrap()
+            .contains("your own person"));
+        let one = tools("Notes", "", true);
+        assert!(one[1]["description"]
+            .as_str()
+            .unwrap()
+            .contains("knows one user"));
         assert_eq!(t[0]["annotations"]["readOnlyHint"], true);
         assert!(t[1]["annotations"].is_null());
         assert_eq!(t[2]["annotations"]["destructiveHint"], true);

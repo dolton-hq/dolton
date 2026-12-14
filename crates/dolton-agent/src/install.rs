@@ -402,6 +402,9 @@ fn report(on: &Value, url: &str, c: &Checked, took: Duration) {
     }
     if c.tools > 0 && on["api"] == true {
         println!("  For agents:  {} tools (read, change and delete through its HTTP API), for each agent that is connected to Dolton. No agent connects again.", c.tools);
+        if on["agents_as_one"] == true {
+            println!("               Its API knows one user: the agents of each person act in it as that user.");
+        }
     } else if c.tools > 0 {
         println!("  For agents:  {} tools, for each agent that is connected to Dolton. No agent connects again.", c.tools);
     } else if !word("tools_why").is_empty() {

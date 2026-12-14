@@ -450,6 +450,9 @@ fn shown(h: &Http, name: &str, kept: &Kept, r: &Recipe) -> Value {
         "from": kept.from, "runs": runs, "keys": keys, "people": r.people,
         "tools": !r.tools.is_empty() || (r.api.is_some() && kept.api_why.is_empty()),
         "tools_why": kept.api_why, "api": r.api.is_some(), "health": r.health,
+        // an API that takes a key of its own knows one user, whoever asks: the agents of
+        // each person act in the application as that user
+        "agents_as_one": r.api.as_ref().is_some_and(|a| !a.auth.is_empty()),
         "address": crate::door::address_for(&base(h), name),
         "id": tab,
         // the seconds from the yes to the containers (Dolton and the image), and from

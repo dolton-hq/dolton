@@ -46,7 +46,8 @@
   sets one, the application starts again with it, and nobody reads it back.
 - **The HTTP API of an application, as tools.** An application with no MCP server and
   an HTTP API gives three tools through Dolton: `get`, `send` and `delete`. Each is a
-  request of the agent's own person. The levels, the rules, the yes before a delete and
+  request of the agent's own person; an API that goes by one key of its own knows one
+  user, and Dolton says so. The levels, the rules, the yes before a delete and
   the record hold for them as for each tool. The recipe says what the API is (`api`),
   and Dolton tries it one time before it gives it to the agents.
   - An API that needs a token of the application's own page: the recipe lists the token

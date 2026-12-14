@@ -50,7 +50,8 @@ each agent can reach, and you see the work of all of them on one page.
 5. Each agent that is connected to Dolton has its tools. No agent connects again. An
    application with an MCP server gives its own tools. An application with an HTTP API
    and no MCP server gives three tools through Dolton: read, change and delete, each as
-   a request of the agent's own person.
+   a request of the agent's own person (or, when the API goes by one key of its own, as
+   the one user of that key: Dolton says which).
 6. On the page of the application you set each agent to Off, Read only, or Read and
    write, and you set the keys that the application needs. No agent reads a key.
 

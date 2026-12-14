@@ -663,7 +663,7 @@ async function appSettings() {
   const level = (a) => (t.off || []).includes(a) ? "off" : (t.read || []).includes(a) ? "read" : "write";
   const needs = t.signed_in === false;
   show(pageTop([["Applications", "data-back"], [t.title, "data-app-back"], ["Settings"]], (needs ? "<button class='main' id='app-in'>Sign in</button>" : t.signed_in && !t.open ? "<button id='app-out'>Sign out</button>" : "") + "<button id='app-gone'>Remove</button>") +
-    "<p class='facts'><span>" + appKind(t) + "</span>" + (t.address ? "<span class='mono'>" + esc(t.address) + "</span>" : "") + "<span>" + (t.installed ? peopleWords(t) : signWords(t)) + "</span></p>" +
+    "<p class='facts'><span>" + appKind(t) + "</span>" + (t.address ? "<span class='mono'>" + esc(t.address) + "</span>" : "") + "<span>" + (t.installed ? peopleWords(t) : signWords(t)) + "</span>" + (inst && inst.agents_as_one ? "<span>its API knows one user: the agents of each person act as that user</span>" : "") + "</p>" +
     "<div class='sec'><h3>Accessible by</h3><span class='soft' id='acc-said'></span></div>" + (!t.gateway ? "<p class='note'>The agents do not reach this application through Dolton.</p>" : all.agents.length ? "<ul class='rows acc'>" + all.agents.map((a) => "<li>" + mark(a.name) + "<span class='cut'>" + esc(a.display || a.name) + "</span><select data-level='" + esc(a.name) + "'>" +
       levels.map((l) => "<option value='" + l + "'" + (l === level(a.name) ? " selected" : "") + ">" + ({ off: "Off", read: "Read only", write: "Read and write" }[l]) + "</option>").join("") + "</select></li>").join("") + "</ul>" : "<p class='note'>No agent yet.</p>") +
     keysHtml + shareHtml + versionsHtml +

@@ -34,7 +34,9 @@ version (the commit), the steps, and what an attacker gets. Use your own test da
   or to an agent.
 - **The HTTP API of an installed application** reaches the agents through Dolton as
   three tools. A request of an agent goes to the application as a request of the agent's
-  own person, and the agent cannot set the headers that say who asks. A request that
+  own person, and the agent cannot set the headers that say who asks. An API that goes
+  by one key of its own (the recipe names it) knows one user, whoever asks: the agents of
+  each person then act in the application as that user, and Dolton says so. A request that
   removes a thing waits for the yes of a person.
 - **The recipe of a repository** is data that Dolton checks before it runs anything: a
   recipe names no folder of the computer and no option of Docker. The coding agent that
