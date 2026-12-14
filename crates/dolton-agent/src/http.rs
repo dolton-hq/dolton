@@ -2036,7 +2036,15 @@ async fn post_installs(State(h): State<Http>, pass: Pass, Json(body): Json<Value
             &me,
             &word("clone"),
             &word("from"),
-        )?;
+        )
+        .map_err(|e| {
+            // the page has no coding agent: the agent of the person writes the recipe
+            if format!("{e:#}").starts_with(crate::installs::NO_RECIPE) {
+                anyhow!("Dolton has no recipe for this repository yet. Tell your agent: \"Install {} in Dolton.\" It studies the repository and writes the recipe, and the install waits here for your yes.", word("link").trim())
+            } else {
+                e
+            }
+        })?;
         let name = asked["name"].as_str().unwrap_or("").to_string();
         if let Some(keys) = body["keys"].as_object() {
             crate::installs::set_keys(&h, &name, keys)?;
