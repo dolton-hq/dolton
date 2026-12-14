@@ -94,8 +94,12 @@ does not have (`data`, `keys`, `tools`, `with`, `person_header`, `command`).
      `Authorization` header when the API needs one: write it with the same
      `{secret:<word>}` that a setting gives the application (`Basic admin:{secret:admin}`,
      `Bearer {secret:api}`); Dolton encodes a `Basic` pair itself.
-   - Else leave both out: for example when the API needs a token that a person must make
-     in the page of the application.
+   - Its API needs a token that a person makes in the page of the application (an API
+     key, an access token): describe the API in `api` as above, list the token in `keys`
+     with `"api": true` and a `what` that says where the person makes it, and use it in
+     `auth` or in `headers` as `{key:<NAME>}` (`"auth": "Bearer {key:APP_API_TOKEN}"`).
+     The application starts without it, and the agents get the API when a person sets it.
+   - Else leave both out.
 10. **Health** is a path that answers when the application is up (`/`, or a health path
     that the project names). `start_seconds` is the time that the first start can take;
     give it when the start is slow (a build or a migration at the start).

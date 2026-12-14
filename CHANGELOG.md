@@ -49,6 +49,9 @@
   request of the agent's own person. The levels, the rules, the yes before a delete and
   the record hold for them as for each tool. The recipe says what the API is (`api`),
   and Dolton tries it one time before it gives it to the agents.
+  - An API that needs a token of the application's own page: the recipe lists the token
+    as a key for the API, an owner makes it in the application and sets it on the Keys
+    page, and the agents get the API then. The token is no setting of the container.
 - **`scripts/ready-check.py`** tries the six steps of an install by link with real
   containers: one person on a computer, a team of two people on a server, and a list of
   repositories that the coding agent studies.

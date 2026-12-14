@@ -182,12 +182,36 @@ pub fn api_of(h: &Http, name: &str) -> Result<Api> {
         .ok_or_else(|| anyhow!("{} has no HTTP API in its recipe", r.title))?;
     let public = crate::door::address_for(&base(h), name);
     let (proto, host) = public.split_once("://").unwrap_or(("http", &public));
-    let mut headers = api.headers.clone();
+    // a token of the API that a person made in the page of the application
+    let with_keys = |text: &str| -> Result<String> {
+        let mut out = text.to_string();
+        while let Some(at) = out.find("{key:") {
+            let end = out[at..]
+                .find('}')
+                .ok_or_else(|| anyhow!("the recipe has an open {{key:"))?;
+            let name = out[at + 5..at + end].to_string();
+            let value = kept.keys.get(&name).ok_or_else(|| {
+                let what = r
+                    .keys
+                    .iter()
+                    .find(|k| k.name == name)
+                    .map_or("", |k| k.what.as_str());
+                anyhow!("{NEEDS_KEY} {name}. {what}")
+            })?;
+            out.replace_range(at..at + end + 1, value);
+        }
+        Ok(out)
+    };
+    let mut headers = BTreeMap::new();
+    for (k, v) in &api.headers {
+        headers.insert(k.clone(), with_keys(v)?);
+    }
     if !api.auth.is_empty() {
         // a secret of the recipe was made at the start of the application: none is made here
+        let auth = with_keys(&api.auth)?;
         headers.insert(
             "Authorization".into(),
-            basic(&filled(&api.auth, host, &public, &mut kept)),
+            basic(&filled(&auth, host, &public, &mut kept)),
         );
     }
     Ok(Api {
@@ -200,6 +224,10 @@ pub fn api_of(h: &Http, name: &str) -> Result<Api> {
         headers,
     })
 }
+
+/// The first words of the cause when the API of an application waits for a token that a
+/// person makes in the page of the application.
+const NEEDS_KEY: &str = "The agents get its HTTP API when an owner sets the key";
 
 /// `Basic <user>:<password>` in the form that a server reads: the part after `Basic ` in
 /// base64. Another value stays as it is.
@@ -298,7 +326,8 @@ fn plan(h: &Http, name: &str, kept: &mut Kept, r: &Recipe) -> Result<Plan> {
     for (k, v) in &r.settings {
         env.insert(k.clone(), filled(v, &host, &address, kept));
     }
-    for k in &r.keys {
+    // (a key for the API of the application is no setting of its container)
+    for k in r.keys.iter().filter(|k| !k.api) {
         if let Some(v) = kept.keys.get(&k.name) {
             env.insert(k.name.clone(), v.clone());
         }
@@ -854,6 +883,10 @@ fn wait_for_answer(h: &Http, name: &str) -> Result<()> {
                     api.try_path,
                     body.chars().take(200).collect::<String>()
                 );
+                String::new()
+            }
+            Err(e) if format!("{e:#}").starts_with(NEEDS_KEY) => {
+                api_why = format!("{e:#}");
                 String::new()
             }
             Err(e) => {

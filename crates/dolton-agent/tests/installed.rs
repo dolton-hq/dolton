@@ -653,6 +653,55 @@ fn an_application_with_an_http_api_and_no_mcp_server_gives_three_tools_through_d
         .send_json(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
     assert!(matches!(r, Err(ureq::Error::Status(404, _))));
 
+    // an API that needs a token of the application's own page: the application runs, the
+    // agents get the API when an owner sets the token, and the token is no setting of
+    // the container
+    let (said, refused) = api(
+        &base,
+        "/api/installs",
+        json!({"link": "https://github.com/acme/board", "recipe": recipe("board", json!({
+            "api": {"try": "/echo", "auth": "Bearer {key:OTHER}"}}))}),
+    );
+    assert!(
+        refused && said.contains("OTHER"),
+        "a key of the API is a key of the recipe: {said}"
+    );
+    api(
+        &base,
+        "/api/installs",
+        json!({"link": "https://github.com/acme/board", "yes": true, "recipe": recipe("board", json!({
+            "title": "Board",
+            "keys": [{"name": "BOARD_TOKEN", "what": "Make it in Board, Settings, API.", "api": true}],
+            "api": {"try": "/echo", "auth": "Bearer {key:BOARD_TOKEN}"}}))}),
+    );
+    let (plan, board) = run_the_plan(&base, &h, "board", None);
+    let waits = state(&base, "board");
+    assert_eq!(waits["tools"], false);
+    assert!(
+        waits["tools_why"]
+            .as_str()
+            .unwrap()
+            .contains("when an owner sets the key BOARD_TOKEN. Make it in Board"),
+        "{waits}"
+    );
+    api(
+        &base,
+        "/api/installs/board",
+        json!({"keys": {"BOARD_TOKEN": "tok-123"}}),
+    );
+    let (again, _) = run_the_plan(&base, &h, "board", Some(board));
+    assert!(again["containers"][0]["env"]["BOARD_TOKEN"].is_null());
+    assert_eq!(
+        again["mark"], plan["mark"],
+        "the container does not start again for it"
+    );
+    assert_eq!(state(&base, "board")["tools"], true);
+    let (said, _) = agent.call(
+        "app",
+        json!({"tab": "Board", "tool": "get", "why": "the test reads", "arguments": {"path": "/echo"}}),
+    );
+    assert!(said.contains("Bearer tok-123"), "{said}");
+
     // an API that does not answer at its try: the application runs, and gives no tools
     api(
         &base,

@@ -59,6 +59,11 @@ pub struct Key {
     /// True: the application does not start without it.
     #[serde(default)]
     pub needed: bool,
+    /// True: the key is a token of the application's own API that a person makes in the
+    /// page of the application after its start. Dolton keeps it and sends it with the
+    /// requests of the agents (`{key:<name>}` in `api`); it is no setting of the container.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub api: bool,
 }
 
 /// How the image of the application is built from the repository.
@@ -419,6 +424,23 @@ impl Recipe {
             }
             if api.auth.len() > 500 || api.auth.contains(['\n', '\r']) {
                 bail!("`api.auth` is the value of one Authorization header");
+            }
+            // a key that the API names is a key of the recipe, for the API
+            let named = |text: &str| -> Vec<String> {
+                text.split("{key:")
+                    .skip(1)
+                    .filter_map(|t| t.split_once('}').map(|(n, _)| n.to_string()))
+                    .collect()
+            };
+            for n in api
+                .headers
+                .values()
+                .flat_map(|v| named(v))
+                .chain(named(&api.auth))
+            {
+                if !self.keys.iter().any(|k| k.name == n && k.api) {
+                    bail!("`api` names the key {n:?}: list it in `keys` with \"api\": true");
+                }
             }
         }
         if self.command.len() > 30 || self.command.iter().any(|w| w.len() > 500) {
