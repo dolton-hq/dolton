@@ -31,6 +31,8 @@ const STORE_AT: &str = "https://raw.githubusercontent.com/dolton-hq/dolton/main/
 const STORE_VAR: &str = "DOLTON_RECIPES";
 /// How long the first start of an application may take, when its recipe does not say.
 pub const START_SECONDS: u32 = 300;
+/// The least time that an application has for its first start, whatever its recipe says.
+const START_LEAST: u32 = 120;
 
 /// The store that this program holds: the recipes of its release.
 const HELD: &[(&str, &str)] = &[(
@@ -72,6 +74,26 @@ pub struct Build {
     /// the repository wrote it, and the recipe brings it to each machine that builds.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+}
+
+/// The HTTP API of the application, for the agents of the team (`crate::bridge`): the
+/// application has no MCP server, and its API answers behind Dolton.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Api {
+    /// What an agent that has never seen the API needs: where it is, its main paths with
+    /// their methods, the form of a body.
+    #[serde(default)]
+    pub about: String,
+    /// One path that answers a GET with data on a new install: Dolton tries it.
+    #[serde(rename = "try")]
+    pub try_path: String,
+    /// Headers that each request to the API needs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    /// The value of the `Authorization` header, when the API needs one: with
+    /// `{secret:<word>}` for a value that a setting gives the application at its start.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub auth: String,
 }
 
 /// A second container that the application needs (a database, a cache).
@@ -135,6 +157,9 @@ pub struct Recipe {
     /// The path of the application's own MCP server. Empty: it has none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tools: String,
+    /// Its HTTP API for the agents, when it has no MCP server of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<Api>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<With>,
 }
@@ -370,6 +395,32 @@ impl Recipe {
         if !(self.tools.is_empty() || is_web_path(&self.tools)) {
             bail!("{:?} is no path of an MCP server", self.tools);
         }
+        if let Some(api) = &self.api {
+            if !self.tools.is_empty() {
+                bail!("the recipe names an MCP server (`tools`) and an HTTP API (`api`): one only");
+            }
+            if !is_web_path(&api.try_path) {
+                bail!("`api.try` is one path of the API that answers a GET, such as /api/items, not {:?}", api.try_path);
+            }
+            if api.about.chars().count() > 2500 {
+                bail!("`api.about` is longer than 2500 characters");
+            }
+            if api.headers.len() > 10
+                || api.headers.iter().any(|(k, v)| {
+                    !is_header(k)
+                        || v.len() > 500
+                        || v.contains(['\n', '\r'])
+                        || k.to_ascii_lowercase().starts_with("x-forwarded-")
+                        || k.eq_ignore_ascii_case("host")
+                        || k.eq_ignore_ascii_case(&self.person_header)
+                })
+            {
+                bail!("`api.headers` holds at most 10 headers of one line each, and none that says who asks");
+            }
+            if api.auth.len() > 500 || api.auth.contains(['\n', '\r']) {
+                bail!("`api.auth` is the value of one Authorization header");
+            }
+        }
         if self.command.len() > 30 || self.command.iter().any(|w| w.len() > 500) {
             bail!("the start command of the recipe is too long");
         }
@@ -402,10 +453,11 @@ impl Recipe {
 
     /// How long the application has for its first start.
     pub fn start(&self) -> u32 {
+        // a recipe that gives too little time does not make a good application fail
         if self.start_seconds == 0 {
             START_SECONDS
         } else {
-            self.start_seconds
+            self.start_seconds.max(START_LEAST)
         }
     }
 }

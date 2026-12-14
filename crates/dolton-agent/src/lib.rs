@@ -24,6 +24,7 @@ pub mod access;
 /// The rules of one application: what a call of one of its tools must be like.
 pub mod app_rules;
 pub mod applications;
+pub mod bridge;
 pub mod connector;
 /// What an agent reaches, set on one page, and the mark on a tool that deletes.
 pub mod consent;

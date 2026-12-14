@@ -77,8 +77,23 @@ does not have (`data`, `keys`, `tools`, `with`, `person_header`, `command`).
      works in it as one user.
    - `"people": "own"`: neither is possible. The application keeps its own sign-in.
    Take the first of the three that the application can do.
-9. **Tools.** When the application serves an MCP server over HTTP, `tools` is its path
-   (often `/mcp`). Else leave `tools` out. Do not guess.
+9. **Tools.** The agents of the team use the application through Dolton. Take the first
+   of these that the application can do, and do not guess:
+   - It serves an MCP server over HTTP that needs no sign-in of its own behind the proxy:
+     `tools` is its path (often `/mcp`).
+   - It has an HTTP API (REST or GraphQL) that answers behind the proxy: with the person
+     from the trusted header, with no sign-in, or with a key that a setting gives the
+     application at its start. Describe it in `api`:
+     `"api": {"about": "...", "try": "/api/items", "headers": {}, "auth": ""}`.
+     `about` is for an agent that has never seen this API: where it is, its main paths
+     with their methods, the form of a body, and what a write needs (at most 1500
+     characters). `try` is one path that answers a GET with data on a new install.
+     `headers` are fixed headers that each request needs. `auth` is the value of the
+     `Authorization` header when the API needs one: write it with the same
+     `{secret:<word>}` that a setting gives the application (`Basic admin:{secret:admin}`,
+     `Bearer {secret:api}`); Dolton encodes a `Basic` pair itself.
+   - Else leave both out: for example when the API needs a token that a person must make
+     in the page of the application.
 10. **Health** is a path that answers when the application is up (`/`, or a health path
     that the project names). `start_seconds` is the time that the first start can take;
     give it when the start is slow (a build or a migration at the start).

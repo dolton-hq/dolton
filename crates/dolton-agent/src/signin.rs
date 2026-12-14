@@ -137,6 +137,9 @@ struct Inner {
     /// in its requests, as the door for people does (an application can refuse a
     /// request that names another host).
     inside: Arc<Mutex<HashMap<String, String>>>,
+    /// The bridge of Dolton on this machine (`host:port`, `crate::bridge`): the service
+    /// proves itself there, and names the person of the agent that calls.
+    bridge: Mutex<std::collections::HashSet<String>>,
     pending: Mutex<HashMap<String, Pending>>,
     /// The MCP session of each person in each connector app at its product, in memory.
     sessions: Mutex<HashMap<(String, String), Option<String>>>,
@@ -287,6 +290,7 @@ impl Signins {
             key,
             local,
             inside: Default::default(),
+            bridge: Default::default(),
             pending: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
         })))
@@ -301,6 +305,18 @@ impl Signins {
     /// The service may reach the container of an installed application at `address`
     /// (`http://<host>:<port>`, with or without a path). Dolton started that container
     /// itself, so the address is no choice of a person or an agent.
+    /// The service may reach the bridge of Dolton at `address`, on this machine.
+    pub fn allow_bridge(&self, address: &str) {
+        if let Some(n) = Self::netloc(address) {
+            self.0
+                .inside
+                .lock()
+                .unwrap()
+                .insert(n.clone(), String::new());
+            self.0.bridge.lock().unwrap().insert(n);
+        }
+    }
+
     /// `host`: the host name of the application for people; empty: not known yet.
     pub fn allow_inside(&self, address: &str, host: &str) {
         if let Some(n) = Self::netloc(address) {
@@ -943,6 +959,19 @@ impl Signins {
         session: Option<&str>,
         msg: &Value,
     ) -> Result<Answer> {
+        self.mcp_post_as(url, token, session, msg, "")
+    }
+
+    /// As `mcp_post`, for the person `person`: the container of an installed application
+    /// and the bridge of Dolton learn the person from the service, and from nobody else.
+    fn mcp_post_as(
+        &self,
+        url: &str,
+        token: Option<&str>,
+        session: Option<&str>,
+        msg: &Value,
+        person: &str,
+    ) -> Result<Answer> {
         let mut headers = vec![
             ("Accept", "application/json, text/event-stream".to_string()),
             ("MCP-Protocol-Version", PROTOCOL.to_string()),
@@ -955,9 +984,28 @@ impl Signins {
         }
         // the container of an installed application: the request names the host of the
         // application for people
-        let host = Self::netloc(url).and_then(|n| self.0.inside.lock().unwrap().get(&n).cloned());
-        if let Some(h) = host.filter(|h| !h.is_empty()) {
-            headers.push(("Host", h));
+        let at = Self::netloc(url);
+        let host = at
+            .as_ref()
+            .and_then(|n| self.0.inside.lock().unwrap().get(n).cloned());
+        if at
+            .as_ref()
+            .is_some_and(|n| self.0.bridge.lock().unwrap().contains(n))
+        {
+            headers.push((
+                crate::bridge::SECRET_HEADER,
+                crate::bridge::secret().to_string(),
+            ));
+            headers.push((crate::bridge::PERSON_HEADER, person.to_string()));
+        } else if let Some(h) = host {
+            if !h.is_empty() {
+                headers.push(("Host", h));
+            }
+            // an application that takes the person from a trusted header gets it for the
+            // calls of the person's agents too
+            if !person.is_empty() {
+                headers.push(("X-Forwarded-User", person.to_string()));
+            }
         }
         self.request(
             "POST",
@@ -981,10 +1029,10 @@ impl Signins {
             let session = match known {
                 Some(s) => s,
                 None => {
-                    let opened = self.mcp_post(&kept.connector, kept.bearer(), None, &json!({
+                    let opened = self.mcp_post_as(&kept.connector, kept.bearer(), None, &json!({
                         "jsonrpc": "2.0", "id": 0, "method": "initialize",
                         "params": {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "Dolton", "version": env!("CARGO_PKG_VERSION")}},
-                    }))?;
+                    }), person)?;
                     if opened.status == 401 && !renewed {
                         kept = self.token(tab, person, true)?;
                         renewed = true;
@@ -998,11 +1046,12 @@ impl Signins {
                         );
                     }
                     let id = opened.headers.get("mcp-session-id").cloned();
-                    let _ = self.mcp_post(
+                    let _ = self.mcp_post_as(
                         &kept.connector,
                         kept.bearer(),
                         id.as_deref(),
                         &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+                        person,
                     );
                     self.0
                         .sessions
@@ -1012,11 +1061,12 @@ impl Signins {
                     id
                 }
             };
-            let answer = self.mcp_post(
+            let answer = self.mcp_post_as(
                 &kept.connector,
                 kept.bearer(),
                 session.as_deref(),
                 &json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}),
+                person,
             )?;
             match answer.status {
                 401 if !renewed => {

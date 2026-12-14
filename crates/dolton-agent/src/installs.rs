@@ -76,6 +76,16 @@ struct Kept {
     /// With `leaving`: the data go too.
     #[serde(default)]
     data_too: bool,
+    /// The service asks the runner for the last lines of the log of the application, and
+    /// what the runner gave.
+    /// Why the agents did not get the HTTP API of the application. Empty: they got it,
+    /// or the recipe names none.
+    #[serde(default)]
+    api_why: String,
+    #[serde(default)]
+    log_wanted: bool,
+    #[serde(default)]
+    log: String,
 }
 
 /// One writer at a time for the files of the installs.
@@ -134,6 +144,64 @@ fn base(h: &Http) -> String {
     match crate::hosted::get() {
         Some(t) if !t.url.is_empty() => t.url.trim_end_matches('/').to_string(),
         _ => crate::mcp::service_url(&h.dir).unwrap_or_default(),
+    }
+}
+
+/// What the bridge needs of an installed application to send a request to its HTTP API
+/// (`crate::bridge`).
+pub struct Api {
+    pub title: String,
+    pub about: String,
+    /// Where the container answers, and the host name of the application for people.
+    pub address: String,
+    pub host: String,
+    pub proto: String,
+    /// The header in which the application takes the person. Empty: none.
+    pub person_header: String,
+    /// The headers of the recipe, with the `Authorization` that the recipe gives.
+    pub headers: BTreeMap<String, String>,
+}
+
+/// The HTTP API of the installed application `name`, as its recipe gives it.
+pub fn api_of(h: &Http, name: &str) -> Result<Api> {
+    let (mut kept, r) = read(h, name)
+        .filter(|(k, _)| k.state == ON || k.state == STARTING)
+        .ok_or_else(|| anyhow!("the application {name:?} does not run"))?;
+    let api = r
+        .api
+        .as_ref()
+        .ok_or_else(|| anyhow!("{} has no HTTP API in its recipe", r.title))?;
+    let public = crate::door::address_for(&base(h), name);
+    let (proto, host) = public.split_once("://").unwrap_or(("http", &public));
+    let mut headers = api.headers.clone();
+    if !api.auth.is_empty() {
+        // a secret of the recipe was made at the start of the application: none is made here
+        headers.insert(
+            "Authorization".into(),
+            basic(&filled(&api.auth, host, &public, &mut kept)),
+        );
+    }
+    Ok(Api {
+        title: kept.title.clone(),
+        about: api.about.clone(),
+        address: inside(name, &kept, &r),
+        host: host.to_string(),
+        proto: proto.to_string(),
+        person_header: r.person_header.clone(),
+        headers,
+    })
+}
+
+/// `Basic <user>:<password>` in the form that a server reads: the part after `Basic ` in
+/// base64. Another value stays as it is.
+fn basic(value: &str) -> String {
+    use base64::Engine;
+    match value.strip_prefix("Basic ") {
+        Some(pair) if pair.contains(':') => format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(pair.as_bytes())
+        ),
+        _ => value.to_string(),
     }
 }
 
@@ -317,7 +385,8 @@ fn shown(h: &Http, name: &str, kept: &Kept, r: &Recipe) -> Value {
         "name": name, "source": kept.source, "title": kept.title, "about": r.about,
         "licence": r.licence, "state": kept.state, "why": kept.why, "by": kept.by,
         "from": kept.from, "runs": runs, "keys": keys, "people": r.people,
-        "tools": !r.tools.is_empty(), "health": r.health,
+        "tools": !r.tools.is_empty() || (r.api.is_some() && kept.api_why.is_empty()),
+        "tools_why": kept.api_why, "api": r.api.is_some(), "health": r.health,
         "address": crate::door::address_for(&base(h), name),
         "id": tab,
     })
@@ -542,11 +611,13 @@ pub fn leave(h: &Http, name: &str, data: bool) -> Result<()> {
 }
 
 /// The work for the runner: the plans to start (`run`), the applications that leave
-/// (`remove`), and the applications whose start it watches (`watch`). A plan that is
-/// given is in the state `starting`.
+/// (`remove`), the applications whose start it watches (`watch`), and the applications
+/// whose last log lines the service asks for (`logs`). A plan that is given is in the
+/// state `starting`.
 pub fn work(h: &Http) -> Value {
     let _guard = lock();
-    let (mut run, mut remove, mut watch) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut run, mut remove, mut watch, mut logs) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for name in names(h) {
         let Some((mut kept, r)) = read(h, &name) else {
             continue;
@@ -566,6 +637,11 @@ pub fn work(h: &Http) -> Value {
                     let _ = write(h, &name, &kept);
                 }
             },
+            STARTING if kept.log_wanted => {
+                kept.log_wanted = false;
+                let _ = write(h, &name, &kept);
+                logs.push(json!(name));
+            }
             STARTING => watch.push(json!(name)),
             LEAVING => remove.push(json!({
                 "name": name, "data": kept.data_too,
@@ -574,7 +650,7 @@ pub fn work(h: &Http) -> Value {
             _ => {}
         }
     }
-    json!({"run": run, "remove": remove, "watch": watch})
+    json!({"run": run, "remove": remove, "watch": watch, "logs": logs})
 }
 
 /// The installs whose answer the service waits for now, by folder and name.
@@ -613,6 +689,21 @@ pub fn result(h: &Http, result: &Value) {
         return;
     }
     if kept.state != STARTING {
+        return;
+    }
+    if let Some(log) = result["log"].as_str() {
+        kept.log = match log.trim() {
+            "" => "(the log is empty)".to_string(),
+            l => l
+                .chars()
+                .rev()
+                .take(3000)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect(),
+        };
+        let _ = write(h, &name, &kept);
         return;
     }
     if result["ok"] != true {
@@ -657,6 +748,29 @@ pub fn result(h: &Http, result: &Value) {
     }
 }
 
+/// The last lines of the log of an application that starts: the service asks the runner,
+/// which holds Docker, and waits some seconds for them.
+fn last_log(h: &Http, name: &str) -> String {
+    {
+        let _guard = lock();
+        let Some((mut kept, _)) = read(h, name) else {
+            return String::new();
+        };
+        kept.log.clear();
+        kept.log_wanted = true;
+        let _ = write(h, name, &kept);
+    }
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(500));
+        if let Some((kept, _)) = read(h, name) {
+            if !kept.log.is_empty() {
+                return kept.log;
+            }
+        }
+    }
+    "(the runner gave no log)".into()
+}
+
 /// The application answers, and the workspace holds it as an application.
 fn wait_for_answer(h: &Http, name: &str) -> Result<()> {
     let (kept, r) = read(h, name).ok_or_else(|| anyhow!("the install is gone"))?;
@@ -682,8 +796,9 @@ fn wait_for_answer(h: &Http, name: &str) -> Result<()> {
         }
         if start.elapsed() > most {
             bail!(
-                "The application did not answer in {} seconds. Its containers still run.",
-                most.as_secs()
+                "The application did not answer in {} seconds. Its containers still run. The last lines of its log:\n{}",
+                most.as_secs(),
+                last_log(h, name)
             );
         }
         std::thread::sleep(Duration::from_secs(1));
@@ -693,15 +808,45 @@ fn wait_for_answer(h: &Http, name: &str) -> Result<()> {
     } else {
         kept.yes_by.clone()
     };
+    // an application with an HTTP API and no MCP server: Dolton tries the API one time as
+    // the person who said yes, and gives it to the agents when it answers
+    let mut api_why = String::new();
+    let bridge = match &r.api {
+        None => String::new(),
+        Some(api) => match api_of(h, name).and_then(|a| {
+            crate::bridge::request(&a, &by, "GET", &api.try_path, &Value::Null, &Value::Null)
+        }) {
+            Ok((status, _, _)) if status < 400 => {
+                crate::bridge::address(&crate::mcp::service_url(&h.dir).unwrap_or_default(), name)
+            }
+            Ok((status, _, body)) => {
+                api_why = format!(
+                    "its API answered {status} at {}: {}",
+                    api.try_path,
+                    body.chars().take(200).collect::<String>()
+                );
+                String::new()
+            }
+            Err(e) => {
+                api_why = format!("its API did not answer at {}: {e:#}", api.try_path);
+                String::new()
+            }
+        },
+    };
     crate::applications::keep_installed(
         h,
         &json!({
             "name": name, "source": kept.source, "title": kept.title,
-            "address": address, "tools": r.tools,
+            "address": address, "tools": r.tools, "bridge": bridge,
             "people": r.people, "person_header": r.person_header,
         }),
         &by,
     )?;
+    let _guard = lock();
+    if let Some((mut kept, _)) = read(h, name) {
+        kept.api_why = api_why;
+        let _ = write(h, name, &kept);
+    }
     Ok(())
 }
 

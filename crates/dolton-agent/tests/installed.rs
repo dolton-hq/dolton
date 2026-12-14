@@ -78,7 +78,8 @@ fn application(port: u16) -> Made {
             tx.send(()).unwrap();
             let app = Router::new()
                 .route("/", get(|| async { "the home of Notes" }))
-                .route("/echo", get(echo).post(echo))
+                .route("/echo", get(echo).post(echo).delete(echo))
+                .route("/secret", get(|| async { StatusCode::FORBIDDEN }))
                 .route("/mcp", post(mcp))
                 .with_state(state);
             axum::serve(listener, app).await.unwrap();
@@ -520,4 +521,153 @@ fn an_installed_application_with_no_tools_has_a_door_and_gives_agents_nothing() 
     assert!(r.is_ok());
     dolton_agent::installs::result(&h, &json!({"name": "broken", "removed": true}));
     assert!(state(&base, "broken")["error"].is_string());
+}
+
+#[test]
+fn an_application_with_an_http_api_and_no_mcp_server_gives_three_tools_through_dolton() {
+    let (_tmp, base, h) = team();
+    let agent = Mcp::open(&base, "claude-code", "claude-code");
+    // a recipe names an MCP server or an API, not both; and its try is a path
+    for bad in [
+        json!({"tools": "/mcp", "api": {"try": "/echo"}}),
+        json!({"api": {"try": "http://example.com/"}}),
+        json!({"api": {"try": "/echo", "headers": {"X-Forwarded-User": "root"}}}),
+    ] {
+        let (said, refused) = api(
+            &base,
+            "/api/installs",
+            json!({"link": "https://github.com/acme/notes", "recipe": recipe("notes", bad)}),
+        );
+        assert!(refused, "{said}");
+    }
+    api(
+        &base,
+        "/api/installs",
+        json!({"link": "https://github.com/acme/notes", "yes": true, "recipe": recipe("notes", json!({
+            "people": "header", "person_header": "X-Notes-User",
+            "settings": {"ADMIN_PASSWORD": "{secret:admin}"},
+            "api": {"about": "The API is at /echo: it says the headers that it got.", "try": "/echo",
+                "headers": {"X-Requested-With": "Notes"}, "auth": "Basic admin:{secret:admin}"},
+        }))}),
+    );
+    let (plan, _) = run_the_plan(&base, &h, "notes", None);
+    let password = plan["containers"][0]["env"]["ADMIN_PASSWORD"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let on = state(&base, "notes");
+    assert_eq!(
+        (on["tools"].as_bool(), on["api"].as_bool()),
+        (Some(true), Some(true)),
+        "{on}"
+    );
+    let id = on["id"].as_str().unwrap().to_string();
+
+    // the three tools, with what the recipe says of the API
+    let (list, refused) = agent.call(
+        "app",
+        json!({"tab": "Notes", "why": "the test reads the tools"}),
+    );
+    assert!(
+        !refused
+            && list.contains("get")
+            && list.contains("send")
+            && list.contains("delete")
+            && list.contains("it says the headers that it got"),
+        "{list}"
+    );
+    // a read: the application gets the person of the agent, the headers of the recipe and
+    // the key that the setting gave it; the agent sets no header that says who asks
+    let (said, refused) = agent.call(
+        "app",
+        json!({"tab": "Notes", "tool": "get", "why": "the test reads",
+            "arguments": {"path": "/echo?x=1", "headers": {"X-Forwarded-User": "root", "X-Notes-User": "root", "X-Page": "2"}}}),
+    );
+    assert!(!refused && said.starts_with("HTTP 200"), "{said}");
+    let got: Value = serde_json::from_str(said.split("\n\n").nth(1).unwrap()).unwrap();
+    assert_eq!(got["x-forwarded-user"], "yara");
+    assert_eq!(got["x-notes-user"], "yara");
+    assert_eq!(got["x-requested-with"], "Notes");
+    assert_eq!(got["x-page"], "2");
+    let port = base.rsplit(':').next().unwrap();
+    assert_eq!(got["host"], format!("notes.localhost:{port}"));
+    use base64::Engine;
+    assert_eq!(
+        got["authorization"],
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(format!("admin:{password}"))
+        )
+    );
+    assert!(!said.contains("root"), "{said}");
+    // a path that leaves the application is refused, and an error of the API is said as one
+    let (said, _) = agent.call(
+        "app",
+        json!({"tab": "Notes", "tool": "get", "why": "the test", "arguments": {"path": "//example.com/x"}}),
+    );
+    assert!(said.contains("no path of the application"), "{said}");
+    let (said, _) = agent.call(
+        "app",
+        json!({"tab": "Notes", "tool": "get", "why": "the test", "arguments": {"path": "/secret"}}),
+    );
+    assert!(said.contains("HTTP 403"), "{said}");
+    // a change, with a body
+    let (said, refused) = agent.call(
+        "app",
+        json!({"tab": "Notes", "tool": "send", "why": "the test writes",
+            "arguments": {"method": "POST", "path": "/echo", "body": {"title": "first"}}}),
+    );
+    assert!(
+        !refused && said.starts_with("HTTP 200") && said.contains("application/json"),
+        "{said}"
+    );
+    // a delete waits for the yes of a person
+    let (said, _) = agent.call(
+        "app",
+        json!({"tab": "Notes", "tool": "delete", "why": "the test removes", "arguments": {"path": "/echo"}}),
+    );
+    assert!(
+        !said.starts_with("HTTP"),
+        "a delete does not run with no yes: {said}"
+    );
+    // at Read, the agent reads and changes nothing
+    api(
+        &base,
+        "/api/applications",
+        json!({"access": {"id": id, "agent": "claude-code", "level": "read"}}),
+    );
+    let (said, _) = agent.call(
+        "app",
+        json!({"tab": "Notes", "tool": "send", "why": "the test writes",
+            "arguments": {"method": "POST", "path": "/echo", "body": {}}}),
+    );
+    assert!(said.contains("is Read"), "{said}");
+    let (said, refused) = agent.call(
+        "app",
+        json!({"tab": "Notes", "tool": "get", "why": "the test reads", "arguments": {"path": "/echo"}}),
+    );
+    assert!(!refused && said.starts_with("HTTP 200"), "{said}");
+    // the bridge answers the service of this machine only
+    let r = ureq::post(&format!("{base}/_bridge/notes"))
+        .set("x-dolton-person", "yara")
+        .send_json(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
+    assert!(matches!(r, Err(ureq::Error::Status(404, _))));
+
+    // an API that does not answer at its try: the application runs, and gives no tools
+    api(
+        &base,
+        "/api/installs",
+        json!({"link": "https://github.com/acme/wiki", "yes": true,
+            "recipe": recipe("wiki", json!({"api": {"try": "/secret"}}))}),
+    );
+    run_the_plan(&base, &h, "wiki", None);
+    let wiki = state(&base, "wiki");
+    assert_eq!(wiki["tools"], false);
+    assert!(
+        wiki["tools_why"]
+            .as_str()
+            .unwrap()
+            .contains("answered 403 at /secret"),
+        "{wiki}"
+    );
 }

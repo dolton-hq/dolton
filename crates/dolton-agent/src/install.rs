@@ -310,6 +310,8 @@ pub fn by_link(
     crate::containers::ready()?;
     let name = crate::recipe::name_of(source);
     let found = find(source, dir, &name)?;
+    let studied = found.from.starts_with("your coding agent");
+    let clone = found.clone.clone();
     let asked = api(
         "POST",
         url,
@@ -333,9 +335,31 @@ pub fn by_link(
         "POST",
         url,
         &format!("/api/installs/{name}"),
-        Some(json!({"keys": keys, "yes": true})),
+        Some(json!({"keys": keys.clone(), "yes": true})),
     )?;
-    let on = wait_on(url, &name, &title)?;
+    let on = match wait_on(url, &name, &title) {
+        Ok(on) => on,
+        // the coding agent wrote the recipe, and the application did not start: the agent
+        // reads the cause and the log, and corrects the recipe one time
+        Err(e) if studied => {
+            let clone = clone.as_deref().unwrap_or(dir);
+            eprint!("{e:#}\n\nYour coding agent corrects the recipe");
+            let recipe = crate::study::correct_recipe(source, clone, &format!("{e:#}"))?;
+            api(
+                "POST",
+                url,
+                "/api/installs",
+                Some(json!({
+                    "link": format!("https://{source}"), "recipe": recipe, "title": title,
+                    "clone": clone.display().to_string(),
+                    "from": "your coding agent wrote it, and corrected it after a first start that failed",
+                    "keys": keys, "yes": true,
+                })),
+            )?;
+            wait_on(url, &name, &title)?
+        }
+        Err(e) => return Err(e),
+    };
     let id = on["id"].as_str().unwrap_or("").to_string();
     let health = on["health"].as_str().unwrap_or("/").to_string();
     let c = check(url, &name, &id, &health, on["tools"] == true);
@@ -364,10 +388,14 @@ fn report(on: &Value, url: &str, c: &Checked, took: Duration) {
         "own" => println!("               It has its own sign-in: a person signs in to it again."),
         _ => println!("               It has no accounts of its own: each person of the team works in it as one user."),
     }
-    if c.tools > 0 {
+    if c.tools > 0 && on["api"] == true {
+        println!("  For agents:  {} tools (read, change and delete through its HTTP API), for each agent that is connected to Dolton. No agent connects again.", c.tools);
+    } else if c.tools > 0 {
         println!("  For agents:  {} tools, for each agent that is connected to Dolton. No agent connects again.", c.tools);
+    } else if !word("tools_why").is_empty() {
+        println!("  For agents:  no tools: {}", word("tools_why"));
     } else if on["tools"] != true {
-        println!("  For agents:  no tools. The application has no MCP server of its own.");
+        println!("  For agents:  no tools. The application has no MCP server and no HTTP API that answers behind Dolton.");
     } else {
         println!("  For agents:  no tools yet: {}", c.why_no_tools);
     }

@@ -156,7 +156,7 @@ fn runs(cname: &str) -> bool {
 
 fn logs_of(cname: &str) -> String {
     Command::new("docker")
-        .args(["logs", "--tail", "12", cname])
+        .args(["logs", "--tail", "25", cname])
         .output()
         .map(|o| {
             format!(
@@ -408,6 +408,12 @@ fn round(work: &Value, dir: &Path) -> Vec<Value> {
             Ok(()) => json!({"name": name, "removed": true}),
             Err(e) => json!({"name": name, "removed": false, "why": format!("{e:#}")}),
         });
+    }
+    for n in work["logs"].as_array().into_iter().flatten() {
+        let name = n.as_str().unwrap_or("");
+        if dolton_core::is_app_name(name) {
+            out.push(json!({"name": name, "log": logs_of(&container(name))}));
+        }
     }
     for n in work["watch"].as_array().into_iter().flatten() {
         let name = n.as_str().unwrap_or("");

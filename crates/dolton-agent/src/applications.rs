@@ -245,7 +245,11 @@ pub fn keep_installed(h: &Http, new: &Value, by: &str) -> Result<Tab> {
     // its own MCP server asks for no sign-in: only Dolton reaches it
     if let (Some(signins), false) = (&h.signins, tab.connector.is_empty()) {
         let name = tab.installed.as_ref().map_or("", |i| i.name.as_str());
-        signins.allow_inside(&tab.connector, &crate::installs::host_for(h, name));
+        if crate::bridge::is_address(&tab.connector, name) {
+            signins.allow_bridge(&tab.connector);
+        } else {
+            signins.allow_inside(&tab.connector, &crate::installs::host_for(h, name));
+        }
         signins.remove_all(&tab.id);
         let _ = signins.open_to(&tab.id, &tab.connector, by);
     }
@@ -281,7 +285,15 @@ fn install(h: &Http, new: &Value, by: &str) -> Result<Tab> {
     if (people == "header") == person_header.is_empty() {
         bail!("the header of the person goes with `people` = `header`, and only with it");
     }
-    let connector = if tools.is_empty() {
+    // an application with an HTTP API and no MCP server: the bridge of Dolton on this
+    // machine is its MCP server (`crate::bridge`)
+    let bridge = word("bridge");
+    let connector = if !bridge.is_empty() {
+        if !crate::bridge::is_address(&bridge, &name) {
+            bail!("{bridge:?} is no address of the bridge of {name}");
+        }
+        bridge
+    } else if tools.is_empty() {
         String::new()
     } else {
         // the address of a container that the runner started: the check above took it,

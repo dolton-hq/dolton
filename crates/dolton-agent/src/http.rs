@@ -150,7 +150,12 @@ impl Http {
         if let (Some(signins), Ok(ws)) = (&h.signins, h.load()) {
             for t in ws.tabs.iter().filter(|t| t.installed.is_some()) {
                 // (the host of the application for people is set when it answers again)
-                signins.allow_inside(&t.connector, "");
+                let name = t.installed.as_ref().map_or("", |i| i.name.as_str());
+                if crate::bridge::is_address(&t.connector, name) {
+                    signins.allow_bridge(&t.connector);
+                } else {
+                    signins.allow_inside(&t.connector, "");
+                }
             }
         }
         h
@@ -2551,7 +2556,8 @@ pub fn serve(port: u16, h: Http) -> Result<String> {
                 let app = crate::door::local_layer(
                     crate::guard::local_for(router(h.clone()), person)
                         .merge(pages)
-                        .merge(crate::installs::runner_routes(h.clone())),
+                        .merge(crate::installs::runner_routes(h.clone()))
+                        .merge(crate::bridge::routes(h.clone())),
                     h,
                 )
                 .into_make_service_with_connect_info::<std::net::SocketAddr>();
