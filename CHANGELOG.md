@@ -1,5 +1,13 @@
 # Changes
 
+## 0.5.1
+
+- **An application with a database no longer fails at its first start.** Such an
+  application stops and starts again while its database gets ready. Dolton called that a
+  failed install (found with Miniflux, in one start of some). Now an application with
+  other containers has one minute to settle, and a container that ran, stopped some
+  times and runs now is up.
+
 ## 0.5.0
 
 - **Dolton is a gateway to applications, and no more.** An agent has three tools: `app`,

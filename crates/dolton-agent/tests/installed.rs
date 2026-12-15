@@ -532,6 +532,32 @@ fn an_installed_application_with_no_tools_has_a_door_and_gives_agents_nothing() 
     assert!(r.is_ok());
     dolton_agent::installs::result(&h, &json!({"name": "broken", "removed": true}));
     assert!(state(&base, "broken")["error"].is_string());
+    // an application with a database stops and starts again while the database gets
+    // ready: in its first minute that is its start, and no failure
+    api(
+        &base,
+        "/api/installs",
+        json!({"link": "https://github.com/acme/reader", "yes": true, "recipe": recipe("reader",
+            json!({"with": [{"name": "db", "image": "postgres:18"}]}))}),
+    );
+    assert_eq!(dolton_agent::installs::work(&h)["run"][0]["name"], "reader");
+    dolton_agent::installs::result(&h, &json!({"name": "reader", "ok": true}));
+    let stop = json!({"ok": false, "watch": true, "why": "The application stopped at its start."});
+    let mut said = stop.clone();
+    said["name"] = json!("reader");
+    dolton_agent::installs::result(&h, &said);
+    assert_eq!(state(&base, "reader")["state"], "starting");
+    // an application of one container that stops at its start failed
+    api(
+        &base,
+        "/api/installs",
+        json!({"link": "https://github.com/acme/alone", "yes": true, "recipe": recipe("alone", json!({}))}),
+    );
+    assert_eq!(dolton_agent::installs::work(&h)["run"][0]["name"], "alone");
+    dolton_agent::installs::result(&h, &json!({"name": "alone", "ok": true}));
+    said["name"] = json!("alone");
+    dolton_agent::installs::result(&h, &said);
+    assert_eq!(state(&base, "alone")["state"], "failed");
 }
 
 #[test]
