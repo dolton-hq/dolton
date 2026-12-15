@@ -70,6 +70,7 @@ const KEPT_FOR: Duration = Duration::from_secs(2);
 /// One installed application as the door needs it.
 #[derive(Clone)]
 struct App {
+    title: String,
     address: String,
     person_header: String,
 }
@@ -99,6 +100,7 @@ fn apps(h: &Http) -> HashMap<String, App> {
                     Some((
                         i.name.clone(),
                         App {
+                            title: t.title.clone(),
                             address: i.address.clone(),
                             person_header: i.person_header.clone(),
                         },
@@ -161,6 +163,57 @@ pub fn address_for(workspace_url: &str, name: &str) -> String {
 
 fn refused(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({"error": message}))).into_response()
+}
+
+/// How long an application that does not answer is one that starts. After that the page
+/// says that it does not answer.
+const STARTS: Duration = Duration::from_secs(180);
+
+/// For each address of an application that does not answer: since when, and when a person
+/// asked last.
+fn silent_for(address: &str) -> Duration {
+    static SINCE: OnceLock<Mutex<HashMap<String, (Instant, Instant)>>> = OnceLock::new();
+    let mut since = SINCE.get_or_init(Default::default).lock().unwrap();
+    let now = Instant::now();
+    let one = since.entry(address.to_string()).or_insert((now, now));
+    // nobody asked for a minute: this is a new start
+    if one.1.elapsed() > Duration::from_secs(60) {
+        one.0 = now;
+    }
+    one.1 = now;
+    one.0.elapsed()
+}
+
+/// What a person sees in a browser while an application starts (its server starts again,
+/// or wakes up): the page asks again by itself, and the application opens when it answers.
+fn starts(title: &str, workspace: &str, silent: Duration) -> Response {
+    let plain = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let title = plain(title);
+    let (words, again) = if silent < STARTS {
+        (format!("{title} starts"), 2)
+    } else {
+        (format!("{title} does not answer"), 15)
+    };
+    let page = format!(
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="{again}"><title>{title}</title>
+<style>:root{{color-scheme:light dark}}body{{font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:light-dark(#fff,#0e0f11);color:light-dark(#1a1a1c,#e8e8ea)}}main{{text-align:center}}p{{margin:0 0 10px;font-weight:600}}a{{color:light-dark(#6b6b72,#a0a0a8)}}</style>
+<main><p>{words}</p><a href="{}">Dolton</a></main></html>"#,
+        plain(workspace)
+    );
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        page,
+    )
+        .into_response()
 }
 
 fn text(h: &HeaderMap, name: &str) -> Option<String> {
@@ -227,6 +280,9 @@ async fn forward(app: &App, person: &str, proto: &str, host: &str, req: Request)
         .map(|p| p.as_str())
         .unwrap_or("/");
     let url = format!("{}{path}", app.address.trim_end_matches('/'));
+    // a person opens a page (and not a script of the application, which wants its data)
+    let page = parts.method == Method::GET
+        && text(&parts.headers, "accept").is_some_and(|a| a.contains("text/html"));
     let mut headers = reqwest::header::HeaderMap::new();
     for (name, value) in &parts.headers {
         let n = name.as_str();
@@ -278,12 +334,20 @@ async fn forward(app: &App, person: &str, proto: &str, host: &str, req: Request)
     let res = match rb.send().await {
         Ok(r) => r,
         Err(e) => {
+            tracing::debug!("the door: {url}: {e}");
+            if page && e.is_connect() {
+                let workspace = host.split_once('.').map_or(host, |(_, rest)| rest);
+                return starts(
+                    &app.title,
+                    &format!("{proto}://{workspace}/home"),
+                    silent_for(&app.address),
+                );
+            }
             let why = if e.is_connect() {
-                "The application does not answer. It starts, or its container stopped: run `dolton installed` on the computer that runs it."
+                "The application does not answer: it starts, or its container stopped."
             } else {
                 "The application did not answer the request."
             };
-            tracing::debug!("the door: {url}: {e}");
             return refused(StatusCode::BAD_GATEWAY, why);
         }
     };
@@ -373,6 +437,45 @@ pub fn public_layer(router: Router, h: Http) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_person_sees_that_an_application_starts_and_a_script_gets_an_error() {
+        // a port of this computer that nobody listens on
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let app = App {
+            title: "Notes <b>".into(),
+            address: format!("http://127.0.0.1:{port}"),
+            person_header: String::new(),
+        };
+        let ask = |accept: &str| {
+            Request::builder()
+                .uri("/x")
+                .header("accept", accept)
+                .body(Body::empty())
+                .unwrap()
+        };
+        let host = "notes.team.example.com";
+        let r = forward(&app, "yara", "https", host, ask("text/html,*/*")).await;
+        assert_eq!(r.status(), 503);
+        let body = axum::body::to_bytes(r.into_body(), 100_000).await.unwrap();
+        let page = String::from_utf8_lossy(&body);
+        assert!(page.contains("Notes &lt;b&gt; starts"), "{page}");
+        assert!(
+            page.contains(r#"http-equiv="refresh" content="2""#),
+            "{page}"
+        );
+        assert!(page.contains("https://team.example.com/home"), "{page}");
+        let r = forward(&app, "yara", "https", host, ask("application/json")).await;
+        assert_eq!(r.status(), 502);
+        // after some minutes it is no start any more
+        let r = starts("Notes", "/home", STARTS);
+        let body = axum::body::to_bytes(r.into_body(), 100_000).await.unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("Notes does not answer"));
+    }
 
     #[test]
     fn a_host_names_an_application_by_its_first_label() {

@@ -299,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "dolton-agent"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -324,7 +324,7 @@ dependencies = [
 
 [[package]]
 name = "dolton-core"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "dolton-gateway"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "axum",
