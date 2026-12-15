@@ -66,6 +66,12 @@ async fn each_teammate_acts_under_their_own_name_and_an_agent_reads_texts_for_it
         // the host's check needs no pass, and says nothing of the team
         assert_eq!(a.get(&format!("{open}/health")).call().unwrap().into_string().unwrap(), "ok");
         assert_eq!(call(a.get(&format!("{open}/health.json")), None).0, 401, "only /health");
+        // at the host of an installed application it is an address of the application: it
+        // needs the pass of a person, and the service does not answer in its place
+        let of_an_app = || a.get(&format!("{open}/health")).set("x-forwarded-host", "crm.acme.dolton.test");
+        assert_eq!(call(of_an_app(), None).0, 401);
+        let (code, said, _) = call(of_an_app().set(pass::HEADER, &yara), None);
+        assert!(code == 404 && said != "ok", "{code} {said}");
 
         // what the person's app reads: the reader, the owner, and the team's address in
         // place of this machine's folder

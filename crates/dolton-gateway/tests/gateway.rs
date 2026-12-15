@@ -3802,7 +3802,9 @@ async fn a_member_connects_and_removes_their_own_agents_and_never_those_of_anoth
             r.header("origin", s.gw.clone()).header("host", value)
         };
         let r = r.send().await.unwrap();
-        assert_eq!(r.status(), 403, "{header}");
+        // under another name of the host the cookie is no session at all
+        let want = if header == "host" { 401 } else { 403 };
+        assert_eq!(r.status(), want, "{header}");
     }
     assert!(frame::agent_exists(&s.db, "acme", "codex").await.unwrap());
 
@@ -4066,7 +4068,8 @@ async fn the_first_page_reads_the_questions_of_each_workspace_of_the_person_and_
         .header("cookie", &yara)
         .header("origin", s.gw.clone())
         .header("host", "evil.example");
-    assert_eq!(r.send().await.unwrap().status(), 403);
+    // under another name of the host the cookie is no session at all
+    assert_eq!(r.send().await.unwrap().status(), 401);
     let r = s
         .http
         .get(&needs_url)

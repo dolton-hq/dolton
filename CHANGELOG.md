@@ -1,5 +1,16 @@
 # Changes
 
+## 0.5.2
+
+- **The host of an application is the application's at each address.** On the host of an
+  installed application of a team (`<name>.<your domain>`) Dolton answered some addresses
+  itself: `/health`, `/signin`, `/join`, `/enter` and the icon of the tab. Now the
+  application gets them.
+- **An application cannot set the sign-in of Dolton.** Over HTTPS the cookie of a
+  person's session has the prefix `__Host-`, so a browser takes it from the host of
+  Dolton only, and not from the page of an application below it. Each person of a team
+  with a domain signs in one time again after the update.
+
 ## 0.5.1
 
 - **An application with a database no longer fails at its first start.** Such an

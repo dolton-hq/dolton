@@ -128,7 +128,7 @@ fn no_store(mut r: Response) -> Response {
 
 /// The identity of a request, or the answer that refuses it.
 async fn who(gw: &Gateway, h: &HeaderMap) -> Result<(Identity, bool), Response> {
-    let Some((token, by_cookie)) = credential(h) else {
+    let Some((token, by_cookie)) = credential(h, https(gw.public_url(), h)) else {
         return Err(say(
             StatusCode::UNAUTHORIZED,
             "no_token",
@@ -1435,7 +1435,7 @@ async fn team_session(
             };
             if let Ok(v) = HeaderValue::from_str(&format!(
                 "{}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{secure}",
-                crate::serve::COOKIE,
+                crate::serve::session_cookie_name(!secure.is_empty()),
                 frame::SESSION_DAYS * 86_400
             )) {
                 res.headers_mut().append(header::SET_COOKIE, v);
