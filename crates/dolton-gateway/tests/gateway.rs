@@ -4841,6 +4841,39 @@ async fn a_person_opens_the_host_of_an_application_and_an_agent_does_not() {
     // neither session reaches the team's machine or the application
     assert_eq!(v["who"]["cookie"], "theme=dark");
 
+    // each address at this host is the application's: also one that the gateway has itself
+    for path in [
+        "/health",
+        "/signin",
+        "/signup",
+        "/join",
+        "/favicon.ico",
+        "/enter",
+        "/_frame/host",
+    ] {
+        let r = at_app(path)
+            .header("cookie", &app_cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200, "{path}");
+        let v: Value = r.json().await.unwrap_or_default();
+        assert_eq!(v["path"], path, "the application answers {path}");
+        // with no session there, a page goes to the sign-in of this host, and a script is refused
+        let r = at_app(path)
+            .header("accept", "text/html")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 303, "{path}");
+        assert!(
+            location(&r).contains("/_frame/app?to="),
+            "{path}: {}",
+            location(&r)
+        );
+        assert_eq!(at_app(path).send().await.unwrap().status(), 401, "{path}");
+    }
+
     // the cookie is of this application only
     let r = s
         .http

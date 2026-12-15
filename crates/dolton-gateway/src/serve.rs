@@ -291,7 +291,27 @@ pub fn router(gw: Arc<Gateway>) -> Router {
         .merge(crate::web::routes())
         .merge(crate::apphost::routes())
         .fallback(forward)
+        .layer(axum::middleware::from_fn_with_state(
+            gw.clone(),
+            application_host_first,
+        ))
         .with_state(gw)
+}
+
+/// The host of an installed application is the application's, at each address: also at
+/// an address that the gateway has itself (`/health`, `/signin`, `/favicon.ico`). So this
+/// comes before each route: its own sign-in, then the team's machine.
+async fn application_host_first(
+    State(gw): State<Arc<Gateway>>,
+    req: Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if let Some(app) =
+        header_str(req.headers(), "host").and_then(|h| crate::apphost::name_in(&gw, h))
+    {
+        return crate::apphost::serve(gw, req, app).await;
+    }
+    next.run(req).await
 }
 
 pub(crate) fn say(status: StatusCode, code: &str, words: &str, browser: bool) -> Response {
@@ -1328,12 +1348,6 @@ async fn shared_forward(
 }
 
 pub(crate) async fn forward(State(gw): State<Arc<Gateway>>, req: Request) -> Response {
-    // the host of an installed application: its own sign-in, then the team's machine
-    if let Some(app) =
-        header_str(req.headers(), "host").and_then(|h| crate::apphost::name_in(&gw, h))
-    {
-        return crate::apphost::serve(gw, req, app).await;
-    }
     let started = Instant::now();
     let method = req.method().clone();
     let path = req.uri().path().to_string();
