@@ -74,6 +74,9 @@ cx "In the Dolton workspace (the MCP server dolton), read the records of the app
 "$dolton" --url "$addr/mcp?agent=check" --agent check call app '{"tab":"Launch plan","tool":"records","why":"the check reads the review","arguments":{}}' > "$work/answer.txt" 2>&1
 if grep -q "review" "$work/answer.txt"; then
   ok "codex wrote its review into the application of claude-code"
+  # the first answer gives the keys only: the check reads the one record of the review
+  col=$(grep -m1 "review" "$work/answer.txt" | cut -d: -f1 | tr -d ' "')
+  "$dolton" --url "$addr/mcp?agent=check" --agent check call app "{\"tab\":\"Launch plan\",\"tool\":\"records\",\"why\":\"the check reads the review\",\"arguments\":{\"collection\":\"$col\",\"key\":\"review\"}}" > "$work/answer.txt" 2>&1
   grep -qiE "february|31|date|day" "$work/answer.txt" && ok "the review of codex names the fault in the plan (a day that does not exist)" || not "the review of codex does not name the fault: $(head -c 300 "$work/answer.txt" | tr '\n' ' ')"
 else
   not "codex wrote no review ($(tail -3 "$work/4.txt" | tr '\n' ' ' | cut -c1-300))"
