@@ -278,6 +278,10 @@ fn inside(name: &str, kept: &Kept, r: &Recipe) -> String {
     }
 }
 
+/// How long an application with other containers may stop and start again before that
+/// is a failed start: its database needs this time on its first run.
+const SETTLE_MS: u64 = 60_000;
+
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -740,7 +744,7 @@ pub fn result(h: &Http, result: &Value) {
         return;
     }
     let guard = lock();
-    let Some((mut kept, _)) = read(h, &name) else {
+    let Some((mut kept, recipe)) = read(h, &name) else {
         return;
     };
     if let Some(removed) = result["removed"].as_bool() {
@@ -781,6 +785,14 @@ pub fn result(h: &Http, result: &Value) {
         return;
     }
     if result["ok"] != true {
+        // An application that waits for its database stops and starts again in its first
+        // minute: that is its start, and no failure. After the minute it is one.
+        let settles = result["watch"] == true
+            && !recipe.with.is_empty()
+            && now_ms().saturating_sub(kept.t_ran) < SETTLE_MS;
+        if settles {
+            return;
+        }
         kept.state = FAILED.into();
         kept.why = result["why"]
             .as_str()

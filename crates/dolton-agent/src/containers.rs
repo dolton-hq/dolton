@@ -460,7 +460,9 @@ fn stopped(name: &str) -> Option<String> {
     let running = parts.next() == Some("true");
     let restarting = parts.next() == Some("true");
     let restarts: u32 = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
-    (!running || (restarting && restarts >= 2) || restarts >= 4).then(|| {
+    // A container that ran, stopped some times and runs now is up: only one that does not
+    // run, or that Docker starts again at this moment, stopped.
+    ((!running && !restarting) || (restarting && restarts >= 2)).then(|| {
         format!(
             "The application stopped at its start. The last lines of its log:\n{}",
             logs_of(&cname)
@@ -509,7 +511,7 @@ fn round(work: &Value, dir: &Path) -> Vec<Value> {
             continue;
         }
         if let Some(why) = stopped(name) {
-            out.push(json!({"name": name, "ok": false, "why": why}));
+            out.push(json!({"name": name, "ok": false, "watch": true, "why": why}));
         }
     }
     out
