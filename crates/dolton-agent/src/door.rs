@@ -213,7 +213,7 @@ fn cookies_for_app(value: &str) -> Option<String> {
 }
 
 /// The request on to the application, and its answer back as it comes.
-async fn forward(app: &App, person: &str, proto: &str, req: Request) -> Response {
+async fn forward(app: &App, person: &str, proto: &str, host: &str, req: Request) -> Response {
     let (parts, body) = req.into_parts();
     if parts.headers.contains_key(header::UPGRADE) {
         return refused(
@@ -227,7 +227,6 @@ async fn forward(app: &App, person: &str, proto: &str, req: Request) -> Response
         .map(|p| p.as_str())
         .unwrap_or("/");
     let url = format!("{}{path}", app.address.trim_end_matches('/'));
-    let host = text(&parts.headers, "host").unwrap_or_default();
     let mut headers = reqwest::header::HeaderMap::new();
     for (name, value) in &parts.headers {
         let n = name.as_str();
@@ -259,8 +258,8 @@ async fn forward(app: &App, person: &str, proto: &str, req: Request) -> Response
     };
     // the application sees the host that the person typed: its links and its own check of
     // the host (`ALLOWED_HOST`) go by it
-    set("host", &host);
-    set("x-forwarded-host", &host);
+    set("host", host);
+    set("x-forwarded-host", host);
     set("x-forwarded-proto", proto);
     set("x-forwarded-user", person);
     if person.contains('@') {
@@ -328,7 +327,7 @@ async fn local(State(h): State<Http>, req: Request, next: Next) -> Response {
         .ok()
         .and_then(|r| r.ok())
         .unwrap_or_default();
-    forward(&app, &person, "http", req).await
+    forward(&app, &person, "http", &host, req).await
 }
 
 /// The door on the public port of a team: behind the check of the pass.
@@ -349,7 +348,13 @@ async fn public(State(h): State<Http>, req: Request, next: Next) -> Response {
             "An application opens for a person of the team. An agent uses it by its tools, through Dolton.",
         );
     };
-    forward(&app, &who.name, "https", req).await
+    // the gateway says the host that the person typed and how the request came (the
+    // headers of the request itself name the machine of the team)
+    let proto = match text(req.headers(), "x-forwarded-proto").as_deref() {
+        Some("http") => "http",
+        _ => "https",
+    };
+    forward(&app, &who.name, proto, &host, req).await
 }
 
 /// The router with the door for people in front, on a person's computer. It stands

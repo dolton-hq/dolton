@@ -296,7 +296,79 @@ fn tool_words(t: &Value, long: bool) -> String {
     out
 }
 
+/// `dolton install <GitHub link>` for a workspace on a server (`--url` or `DOLTON_URL`,
+/// with the token of the person's agent in `DOLTON_AGENT`). The server has Docker and
+/// this computer has the coding agent: this computer studies the repository when Dolton
+/// has no recipe for it, and the workspace keeps the install for the yes of an owner on
+/// its page. True when the command was this one.
+fn install_on_a_server() -> bool {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let url = args
+        .iter()
+        .position(|a| a == "--url")
+        .and_then(|i| args.get(i + 1).cloned())
+        .or_else(|| std::env::var("DOLTON_URL").ok())
+        .filter(|u| !u.trim().is_empty());
+    let link = args
+        .iter()
+        .find(|a| !a.starts_with("--") && dolton_agent::recipe::source_of(a).is_some());
+    let (Some(url), Some(link)) = (url, link) else {
+        return false;
+    };
+    let source = dolton_agent::recipe::source_of(link).unwrap_or_default();
+    let place = Place {
+        url,
+        token: std::env::var("DOLTON_AGENT")
+            .ok()
+            .filter(|t| !t.trim().is_empty()),
+        program: "dolton-cli".into(),
+    };
+    let setup = |more: Value| -> String {
+        let mut arguments = json!({"install": format!("https://{source}")});
+        if !more.is_null() {
+            arguments["recipe"] = more;
+        }
+        let v = ask(
+            &place,
+            "tools/call",
+            json!({"name": "setup", "arguments": arguments}),
+        );
+        if let Some(e) = v["error"]["message"].as_str().or(v["error"].as_str()) {
+            fail(e);
+        }
+        v["result"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| c["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let mut said = setup(Value::Null);
+    if said.starts_with(dolton_agent::installs::NO_RECIPE) || said.contains("has no recipe for") {
+        println!(
+            "The store has no recipe for {source}. Dolton reads the repository on this computer."
+        );
+        let clone = std::env::temp_dir().join(format!(
+            "dolton-study-{}",
+            dolton_agent::recipe::name_of(&source)
+        ));
+        let studied = dolton_agent::containers::fetch(&source, &clone)
+            .and_then(|()| dolton_agent::study::write_recipe(&source, &clone));
+        let _ = std::fs::remove_dir_all(&clone);
+        match studied {
+            Ok((recipe, _)) => said = setup(json!(recipe)),
+            Err(e) => fail(&format!("{e:#}")),
+        }
+    }
+    println!("{said}");
+    true
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("install") && install_on_a_server() {
+        return;
+    }
     // the commands that run a workspace: `dolton open <folder>`, `dolton run …`
     if std::env::args()
         .nth(1)
@@ -534,6 +606,7 @@ const USAGE: &str = "dolton: the workspace of your firm at the command line.
 
   dolton create <name>                     a new application in the workspace, from the starter; then tell your agent what you want
   dolton install <GitHub link>             any open-source application of a repository, for your team: Dolton runs it, with its sign-in in front and its tools for your agents
+                                           (for a workspace on a server: add --url <its address>/mcp, with the token of your agent in DOLTON_AGENT; an owner says yes on the page)
   dolton install [<name>|<folder>]         an application that comes with Dolton (dolton install shows them), or one in a folder
   dolton installed                         the applications that Dolton runs from a repository
   dolton remove <name>                     take one of them out; its data stay (--data removes them)

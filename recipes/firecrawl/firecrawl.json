@@ -1,0 +1,87 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/firecrawl/firecrawl",
+  "title": "Firecrawl",
+  "about": "An API that scrapes, crawls and maps websites and turns their pages into clean Markdown or structured data for AI agents.",
+  "licence": "AGPL-3.0",
+  "image": "ghcr.io/firecrawl/firecrawl:latest",
+  "command": [
+    "sh",
+    "-c",
+    "node -e \"const net=require('net');const w=(h,p)=>new Promise(r=>{const t=()=>{const s=net.connect(p,h,()=>{s.end();r()});s.on('error',()=>{s.destroy();setTimeout(t,2000)})};t()});Promise.all([w('rabbitmq',5672),w('nuq-postgres',5432),w('redis',6379)]).then(()=>setTimeout(()=>process.exit(0),10000))\" && exec node dist/src/harness.js --start-docker"
+  ],
+  "port": 3002,
+  "settings": {
+    "BROWSER_POOL_SIZE": "5",
+    "CRAWL_CONCURRENT_REQUESTS": "10",
+    "ENV": "local",
+    "HARNESS_STARTUP_TIMEOUT_MS": "60000",
+    "HOST": "0.0.0.0",
+    "MAX_CONCURRENT_JOBS": "5",
+    "NUM_WORKERS_PER_QUEUE": "8",
+    "NUQ_RABBITMQ_URL": "amqp://rabbitmq:5672",
+    "PLAYWRIGHT_MICROSERVICE_URL": "http://playwright-service:3000/scrape",
+    "PORT": "3002",
+    "POSTGRES_DB": "postgres",
+    "POSTGRES_HOST": "nuq-postgres",
+    "POSTGRES_PASSWORD": "{secret:db}",
+    "POSTGRES_PORT": "5432",
+    "POSTGRES_USER": "postgres",
+    "REDIS_RATE_LIMIT_URL": "redis://redis:6379",
+    "REDIS_URL": "redis://redis:6379",
+    "USE_DB_AUTHENTICATION": "false",
+    "WORKER_PORT": "3005"
+  },
+  "keys": [
+    {
+      "name": "OPENAI_API_KEY",
+      "what": "OpenAI API key for the AI features (JSON extraction, summaries); get it at platform.openai.com. Scraping to Markdown works without it.",
+      "needed": false
+    }
+  ],
+  "health": "/health/liveness",
+  "start_seconds": 300,
+  "people": "one",
+  "api": {
+    "about": "Firecrawl REST API (v2), JSON in and out, no sign-in on this self-hosted install. POST /v2/scrape {\"url\":\"https://example.com\",\"formats\":[\"markdown\"]} returns {success,data:{markdown,metadata}} (formats also: html, rawHtml, links, screenshot; onlyMainContent, waitFor, timeout options). POST /v2/crawl {\"url\":\"...\",\"limit\":10,\"scrapeOptions\":{\"formats\":[\"markdown\"]}} starts a crawl and returns {id}; GET /v2/crawl/{id} gives status and pages; DELETE /v2/crawl/{id} cancels. POST /v2/map {\"url\":\"...\"} lists the links of a site. POST /v2/batch/scrape {\"urls\":[...]} then GET /v2/batch/scrape/{id}. POST /v2/search {\"query\":\"...\"} searches the web (needs a search backend). POST /v2/extract needs a model key. The v1 paths (/v1/scrape, /v1/crawl, /v1/map) also exist. Send Content-Type: application/json.",
+    "try": "/health/liveness",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  },
+  "with": [
+    {
+      "name": "redis",
+      "image": "redis:alpine",
+      "command": [
+        "redis-server",
+        "--bind",
+        "0.0.0.0"
+      ]
+    },
+    {
+      "name": "rabbitmq",
+      "image": "rabbitmq:3-management"
+    },
+    {
+      "name": "playwright-service",
+      "image": "ghcr.io/firecrawl/playwright-service:latest",
+      "settings": {
+        "MAX_CONCURRENT_PAGES": "10",
+        "PORT": "3000"
+      }
+    },
+    {
+      "name": "nuq-postgres",
+      "image": "ghcr.io/firecrawl/nuq-postgres:latest",
+      "settings": {
+        "POSTGRES_DB": "postgres",
+        "POSTGRES_PASSWORD": "{secret:db}",
+        "POSTGRES_USER": "postgres"
+      },
+      "data": [
+        "/var/lib/postgresql/data"
+      ]
+    }
+  ]
+}

@@ -57,7 +57,8 @@ does not have (`data`, `keys`, `tools`, `with`, `person_header`, `command`).
 4. **Data.** Each folder of the container that must stay after a restart (a SQLite file,
    uploads) goes into `data`, as a whole path. Dolton gives each one a volume.
 5. **Other containers.** A database or a cache that the application needs goes into
-   `with`. The application reaches it under its `name` as the host name (`db:5432`).
+   `with`. The application reaches it under its `name` as the host name (`db:5432`):
+   small letters, digits, `-` and `_`. At most 14 such containers.
    Use the image and the version that the project's own Compose file uses.
 6. **Settings.** Only what the application needs to start right behind a proxy. In a
    value you can write `{host}` (the host name at which people open the application),
@@ -77,8 +78,31 @@ does not have (`data`, `keys`, `tools`, `with`, `person_header`, `command`).
      works in it as one user.
    - `"people": "own"`: neither is possible. The application keeps its own sign-in.
    Take the first of the three that the application can do.
-9. **Tools.** When the application serves an MCP server over HTTP, `tools` is its path
-   (often `/mcp`). Else leave `tools` out. Do not guess.
+9. **Tools.** The agents of the team use the application through Dolton. Search the
+   code and the docs for `mcp` and for the API (`openapi`, `swagger`, `/api/`, `graphql`)
+   before you decide. Take the first of these that the application can do, and do not
+   guess:
+   - It serves an MCP server over HTTP that needs no sign-in of its own behind the proxy:
+     `tools` is its path (often `/mcp`).
+   - It has an HTTP API (REST or GraphQL) that answers behind the proxy: with the person
+     from the trusted header, with no sign-in, or with a key that a setting gives the
+     application at its start. Describe it in `api`:
+     `"api": {"about": "...", "try": "/api/items", "headers": {}, "auth": ""}`.
+     `about` is for an agent that has never seen this API: where it is, its main paths
+     with their methods, the form of a body, and what a write needs (at most 1500
+     characters). `try` is one path that answers a GET with data on a new install.
+     `headers` are fixed headers that each request needs. `auth` is the value of the
+     `Authorization` header when the API needs one: write it with the same
+     `{secret:<word>}` that a setting gives the application (`Basic admin:{secret:admin}`,
+     `Bearer {secret:api}`); Dolton encodes a `Basic` pair itself.
+   - Its API needs a token that a person makes in the page of the application (an API
+     key, an access token): describe the API in `api` as above, list the token in `keys`
+     with `"api": true` and a `what` that says where the person makes it, and use it in
+     `auth` or in `headers` as `{key:<NAME>}` (`"auth": "Bearer {key:APP_API_TOKEN}"`).
+     Dolton tries the API with the person from the trusted header first, and asks an
+     owner for the token only when the API refuses that. So when the docs name a token
+     and the application also takes the person from a header, describe both.
+   - Else leave both out.
 10. **Health** is a path that answers when the application is up (`/`, or a health path
     that the project names). `start_seconds` is the time that the first start can take;
     give it when the start is slow (a build or a migration at the start).

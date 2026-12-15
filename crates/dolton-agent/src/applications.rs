@@ -237,13 +237,32 @@ fn container_address(address: &str, local: bool) -> Result<String> {
     }
 }
 
-/// The command line of a person installed an application from a repository and started
-/// its container (`crate::install`). The workspace keeps it: `new` holds its `name`, its
+/// An installed application answers (`crate::installs`): the workspace keeps it, opens
+/// its door for people, and gives its tools to the agents.
+pub fn keep_installed(h: &Http, new: &Value, by: &str) -> Result<Tab> {
+    let tab = install(h, new, by)?;
+    crate::door::forget(h);
+    // its own MCP server asks for no sign-in: only Dolton reaches it
+    if let (Some(signins), false) = (&h.signins, tab.connector.is_empty()) {
+        let name = tab.installed.as_ref().map_or("", |i| i.name.as_str());
+        if crate::bridge::is_address(&tab.connector, name) {
+            signins.allow_bridge(&tab.connector);
+        } else {
+            signins.allow_inside(&tab.connector, &crate::installs::host_for(h, name));
+        }
+        signins.remove_all(&tab.id);
+        let _ = signins.open_to(&tab.id, &tab.connector, by);
+    }
+    Ok(tab)
+}
+
+/// The runner started the containers of an application from a repository
+/// (`crate::containers`), and the application answers. The workspace keeps it: `new` holds its `name`, its
 /// `source`, its `title`, the `address` of its container, the path of its own MCP server
 /// (`tools`, empty: none), and how it knows a person (`people`, `person_header`). An
 /// application of the same repository that the workspace has already is changed, and
 /// keeps its id and the levels of the agents.
-pub fn install(h: &Http, new: &Value, by: &str) -> Result<Tab> {
+fn install(h: &Http, new: &Value, by: &str) -> Result<Tab> {
     let word = |k: &str| new[k].as_str().unwrap_or("").trim().to_string();
     let (name, source) = (word("name"), word("source"));
     if !crate::recipe::is_name(&name) {
@@ -266,10 +285,20 @@ pub fn install(h: &Http, new: &Value, by: &str) -> Result<Tab> {
     if (people == "header") == person_header.is_empty() {
         bail!("the header of the person goes with `people` = `header`, and only with it");
     }
-    let connector = if tools.is_empty() {
+    // an application with an HTTP API and no MCP server: the bridge of Dolton on this
+    // machine is its MCP server (`crate::bridge`)
+    let bridge = word("bridge");
+    let connector = if !bridge.is_empty() {
+        if !crate::bridge::is_address(&bridge, &name) {
+            bail!("{bridge:?} is no address of the bridge of {name}");
+        }
+        bridge
+    } else if tools.is_empty() {
         String::new()
     } else {
-        crate::connector::address(&format!("{address}{tools}"))?
+        // the address of a container that the runner started: the check above took it,
+        // and it is no address of the internet
+        format!("{address}{tools}")
     };
     let installed = crate::workspace::Installed {
         name: name.clone(),

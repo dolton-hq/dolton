@@ -2,157 +2,26 @@
 //! the repository runs for the team, with the sign-in of Dolton in front and its tools
 //! for each agent of the team.
 //!
-//! The steps, on the computer that runs the workspace:
+//! This is the command line of a person's computer. It does the part that needs the
+//! person and the person's own coding agent, and the workspace does the rest
+//! (`crate::installs`):
 //!
 //! 1. The recipe (`crate::recipe`): from the store, else from the repository, else the
 //!    coding agent of this computer studies the repository and writes it (`crate::study`).
 //! 2. The person sees what will run and says yes. Nothing of the repository runs before.
 //! 3. The keys that the application needs: from the environment of the command, else the
-//!    person types them. They go to a file that only this user reads, and from there to
-//!    the container. No tool of Dolton gives a key to an agent.
-//! 4. The containers start with Docker: one network for each application, a volume for
-//!    each data folder, and one port on this computer only.
-//! 5. The workspace keeps the application (`crate::applications::install`): its door for
-//!    people opens (`crate::door`) and its tools go to the agents.
-//! 6. The check: what works is measured, and the person reads the level.
-//!
-//! The command line runs Docker, and the service does not: the service of a team never
-//! holds the right to start a container.
+//!    person types them. They go to the workspace, and from there to the container. No
+//!    tool of Dolton gives a key to an agent.
+//! 4. The workspace starts the application with its runner (`crate::containers`), opens
+//!    its door for people (`crate::door`) and gives its tools to the agents.
+//! 5. The check: what works is measured, and the person reads it.
 
-use crate::recipe::{Recipe, With};
+use crate::recipe::Recipe;
 use anyhow::{anyhow, bail, Context, Result};
-use serde_json::{json, Value};
-use std::collections::BTreeMap;
-use std::io::{IsTerminal, Write};
+use serde_json::{json, Map, Value};
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
-
-/// Where a workspace keeps what it needs to run its installed applications.
-pub const DIR: &str = ".dolton-agent/installed";
-/// The label of each container, network and volume of an installed application.
-const LABEL: &str = "dolton.app";
-
-/// What stays of an install on the disk: the recipe, the values that Dolton made, and
-/// the port of this computer.
-#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
-struct Kept {
-    port: u16,
-    #[serde(default)]
-    secrets: BTreeMap<String, String>,
-    #[serde(default)]
-    keys: BTreeMap<String, String>,
-}
-
-fn folder(dir: &Path, name: &str) -> PathBuf {
-    dir.join(DIR).join(name)
-}
-
-/// A file that only this user reads.
-fn write_private(path: &Path, text: &str) -> Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-    if let Some(p) = path.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)
-        .with_context(|| format!("writing {}", path.display()))?;
-    // a file that was there with wider rights gets the narrow ones
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-    f.write_all(text.as_bytes())?;
-    Ok(())
-}
-
-/// One run of Docker: its output, or its error in the words of Docker.
-fn docker(args: &[&str]) -> Result<String> {
-    let out = Command::new("docker")
-        .args(args)
-        .output()
-        .map_err(|_| anyhow!("Docker is not on this computer. An installed application runs in a container: install Docker, then run the command again."))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let last: Vec<&str> = err.lines().rev().take(6).collect();
-        bail!(
-            "docker {} failed: {}",
-            args.first().copied().unwrap_or(""),
-            last.into_iter().rev().collect::<Vec<_>>().join(" | ")
-        );
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-}
-
-fn docker_runs() -> Result<()> {
-    docker(&["version", "--format", "{{.Server.Version}}"])
-        .map(|_| ())
-        .map_err(|e| anyhow!("{e:#}. If Docker is installed, start it."))
-}
-
-/// A free port of this computer.
-fn free_port() -> Result<u16> {
-    Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?
-        .local_addr()?
-        .port())
-}
-
-fn random(bytes: usize) -> String {
-    let mut b = vec![0u8; bytes];
-    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).expect("random bytes");
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
-/// The value of a setting with its places filled: `{host}`, `{address}`, and
-/// `{secret:<word>}` (made one time, then kept).
-fn filled(value: &str, host: &str, address: &str, kept: &mut Kept) -> String {
-    let mut out = value.replace("{host}", host).replace("{address}", address);
-    while let Some(at) = out.find("{secret:") {
-        let Some(end) = out[at..].find('}') else {
-            break;
-        };
-        let word = out[at + 8..at + end].to_string();
-        let secret = kept
-            .secrets
-            .entry(word)
-            .or_insert_with(|| random(24))
-            .clone();
-        out.replace_range(at..at + end + 1, &secret);
-    }
-    out
-}
-
-/// The file of settings that Docker reads for one container: one `NAME=value` a line.
-fn env_file(path: &Path, settings: &BTreeMap<String, String>) -> Result<()> {
-    let mut text = String::new();
-    for (k, v) in settings {
-        text.push_str(&format!("{k}={v}\n"));
-    }
-    write_private(path, &text)
-}
-
-fn container(name: &str) -> String {
-    format!("dolton-{name}")
-}
-
-/// The volume of one data folder of an application: its name comes from the application
-/// and the folder, so each container of the application that names the folder gets it.
-fn volume_of(name: &str, folder: &str) -> String {
-    let mut slug = String::new();
-    for c in folder.chars() {
-        if c.is_ascii_alphanumeric() {
-            slug.push(c.to_ascii_lowercase());
-        } else if !slug.ends_with('-') && !slug.is_empty() {
-            slug.push('-');
-        }
-    }
-    let slug: String = slug.trim_matches('-').chars().take(60).collect();
-    // two folders can give one slug ("/a.b" and "/a/b"): a short sum of the path keeps them apart
-    let sum = blake3::hash(folder.as_bytes()).to_hex();
-    format!("dolton-{name}-{slug}-{}", &sum[..6])
-}
 
 /// Read one line that the terminal does not show.
 fn read_hidden(question: &str) -> Result<String> {
@@ -188,187 +57,74 @@ fn yes_at_terminal(question: &str) -> bool {
         && matches!(answer.trim().to_lowercase().as_str(), "y" | "yes")
 }
 
-/// The keys of the recipe: the environment of the command first, then what an earlier
-/// install kept, then the person at the terminal. A key that is not needed can stay empty.
-fn keys(r: &Recipe, kept: &mut Kept) -> Result<()> {
-    for k in &r.keys {
-        if let Some(v) = std::env::var(&k.name).ok().filter(|v| !v.trim().is_empty()) {
-            kept.keys.insert(k.name.clone(), v.trim().to_string());
+/// The keys of the install that the workspace does not have yet: the environment of the
+/// command first, then the person at the terminal. A key that is not needed can stay empty.
+fn keys(asked: &Value) -> Result<Map<String, Value>> {
+    let mut out = Map::new();
+    let mut said = false;
+    for k in asked["keys"].as_array().into_iter().flatten() {
+        let (name, what) = (
+            k["name"].as_str().unwrap_or(""),
+            k["what"].as_str().unwrap_or(""),
+        );
+        if let Some(v) = std::env::var(name).ok().filter(|v| !v.trim().is_empty()) {
+            out.insert(name.to_string(), json!(v.trim()));
             continue;
         }
-        if kept.keys.contains_key(&k.name) {
+        if k["set"] == true {
             continue;
         }
+        let needed = k["needed"] == true;
         if std::io::stdin().is_terminal() {
-            let must = if k.needed {
+            if !said {
+                println!("The keys of the application:");
+                said = true;
+            }
+            let must = if needed {
                 "needed"
             } else {
                 "press Enter for none"
             };
-            let v = read_hidden(&format!("  {} ({must}). {}\n  > ", k.name, k.what))?;
+            let v = read_hidden(&format!("  {name} ({must}). {what}\n  > "))?;
             if !v.is_empty() {
-                kept.keys.insert(k.name.clone(), v);
+                out.insert(name.to_string(), json!(v));
                 continue;
             }
         }
-        if k.needed {
+        if needed {
             bail!(
-                "The application needs the key {}: {} Give it in the environment of the command ({}=...) or type it when the command asks.",
-                k.name, k.what, k.name
+                "The application needs the key {name}: {what} Give it in the environment of the command ({name}=...) or type it when the command asks."
             );
         }
     }
-    Ok(())
+    Ok(out)
 }
 
 /// What the person reads before anything of the repository runs.
-fn shown(r: &Recipe, from: &str) {
-    println!("{} ({})", r.title, r.source);
-    if !r.about.is_empty() {
-        println!("  {}", r.about);
+fn shown(asked: &Value) {
+    let word = |k: &str| asked[k].as_str().unwrap_or("");
+    println!("{} ({})", word("title"), word("source"));
+    if !word("about").is_empty() {
+        println!("  {}", word("about"));
     }
-    println!("  The recipe: {from}.");
-    match &r.build {
-        Some(b) => println!(
-            "  Dolton builds its image from the repository ({}), and runs it in a container.",
-            b.dockerfile
-        ),
-        None => println!("  Dolton runs the image {} in a container.", r.image),
+    println!("  The recipe: {}.", word("from"));
+    for line in asked["runs"].as_array().into_iter().flatten() {
+        println!("  {}", line.as_str().unwrap_or(""));
     }
-    for w in &r.with {
-        println!("  With a second container: {} ({}).", w.name, w.image);
-    }
-    if !r.data.is_empty() {
-        println!(
-            "  Its data stay in volumes of Docker: {}.",
-            r.data.join(", ")
-        );
-    }
-    if !r.licence.is_empty() {
-        println!("  Licence: {}.", r.licence);
+    if !word("licence").is_empty() {
+        println!("  Licence: {}.", word("licence"));
     }
 }
 
-fn run_one(
-    name: &str,
-    cname: &str,
-    alias: &str,
-    image: &str,
-    env: &Path,
-    data: &[String],
-    command: &[String],
-    publish: Option<(u16, u16)>,
-    source: &str,
-) -> Result<()> {
-    let _ = docker(&["rm", "-f", cname]);
-    let net = container(name);
-    let label = format!("{LABEL}={name}");
-    let src = format!("dolton.source={source}");
-    let envf = env.display().to_string();
-    let mut args: Vec<String> = [
-        "run",
-        "-d",
-        "--name",
-        cname,
-        "--network",
-        &net,
-        "--network-alias",
-        alias,
-        "--restart",
-        "unless-stopped",
-        "--label",
-        &label,
-        "--label",
-        &src,
-        "--security-opt",
-        "no-new-privileges",
-        "--env-file",
-        &envf,
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    if let Some((host, inside)) = publish {
-        args.push("-p".into());
-        args.push(format!("127.0.0.1:{host}:{inside}"));
-    }
-    for d in data {
-        // the same folder in two containers of one application is one volume (an
-        // application and its worker share their files)
-        let volume = volume_of(name, d);
-        if docker(&["volume", "inspect", &volume]).is_err() {
-            docker(&["volume", "create", "--label", &label, &volume])?;
-        }
-        args.push("-v".into());
-        args.push(format!("{volume}:{d}"));
-    }
-    args.push(image.to_string());
-    args.extend(command.iter().cloned());
-    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    docker(&refs).map(|_| ())
-}
-
-/// True while the container runs.
-fn runs(cname: &str) -> bool {
-    docker(&["inspect", "-f", "{{.State.Running}}", cname]).is_ok_and(|s| s == "true")
-}
-
-fn logs_of(cname: &str) -> String {
-    Command::new("docker")
-        .args(["logs", "--tail", "15", cname])
-        .output()
-        .map(|o| {
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            )
-        })
-        .unwrap_or_default()
-}
-
-/// Wait until the application answers at `url`: any answer that is no error of the server.
-fn wait_up(cname: &str, url: &str, most: Duration) -> Result<Duration> {
-    let start = Instant::now();
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(5))
-        .redirects(0)
-        .build();
-    let mut dots = 0;
-    loop {
-        let up = match agent.get(url).call() {
-            Ok(_) => true,
-            Err(ureq::Error::Status(code, _)) => code < 500,
-            Err(_) => false,
-        };
-        if up {
-            if dots > 0 {
-                eprintln!();
-            }
-            return Ok(start.elapsed());
-        }
-        if !runs(cname) {
-            bail!(
-                "The application stopped at its start. The last lines of its log:\n{}",
-                logs_of(cname)
-            );
-        }
-        if start.elapsed() > most {
-            bail!(
-                "The application did not answer in {} seconds. It still runs: `docker logs {cname}` shows what it does. The last lines:\n{}",
-                most.as_secs(),
-                logs_of(cname)
-            );
-        }
-        eprint!(".");
-        dots += 1;
-        std::thread::sleep(Duration::from_secs(2));
-    }
-}
-
-fn service_post(url: &str, body: Value) -> Result<Value> {
-    match ureq::post(&format!("{url}/api/applications")).send_json(body) {
-        Ok(r) => Ok(r.into_json()?),
+/// One request to the workspace on this computer.
+fn api(method: &str, url: &str, path: &str, body: Option<Value>) -> Result<Value> {
+    let req = ureq::request(method, &format!("{url}{path}"));
+    let done = match body {
+        Some(b) => req.send_json(b),
+        None => req.call(),
+    };
+    match done {
+        Ok(r) => Ok(r.into_json().unwrap_or(Value::Null)),
         Err(ureq::Error::Status(_, r)) => {
             let v: Value = r.into_json().unwrap_or_default();
             bail!(
@@ -380,21 +136,11 @@ fn service_post(url: &str, body: Value) -> Result<Value> {
     }
 }
 
-fn applications(url: &str) -> Result<Vec<Value>> {
-    let v: Value = ureq::get(&format!("{url}/api/applications"))
-        .call()
-        .map_err(|e| anyhow!("the workspace did not answer: {e}"))?
-        .into_json()?;
-    Ok(v["applications"].as_array().cloned().unwrap_or_default())
-}
-
 /// What the check found.
 #[derive(Debug, Default)]
 pub struct Checked {
     /// The door for people answers.
     pub door: bool,
-    /// Each person is themself in the application (the recipe says so).
-    pub person: bool,
     /// The count of the tools that the agents of the team get.
     pub tools: usize,
     pub why_no_tools: String,
@@ -402,7 +148,7 @@ pub struct Checked {
 
 /// The check of an installed application, through the workspace and not past it: the door
 /// for people answers at the host of the application, and the workspace lists its tools.
-pub fn check(url: &str, name: &str, id: &str, r: &Recipe) -> Checked {
+pub fn check(url: &str, name: &str, id: &str, health: &str, has_tools: bool) -> Checked {
     let host = crate::door::address_for(url, name);
     let host = host
         .split_once("://")
@@ -414,7 +160,7 @@ pub fn check(url: &str, name: &str, id: &str, r: &Recipe) -> Checked {
         .redirects(0)
         .build();
     let door = match agent
-        .get(&format!("{url}{}", r.health))
+        .get(&format!("{url}{health}"))
         .set("Host", &host)
         .call()
     {
@@ -424,10 +170,9 @@ pub fn check(url: &str, name: &str, id: &str, r: &Recipe) -> Checked {
     };
     let mut out = Checked {
         door,
-        person: r.people == "header",
         ..Checked::default()
     };
-    if !r.tools.is_empty() {
+    if has_tools {
         match agent
             .get(&format!("{url}/api/applications/{id}/tools"))
             .call()
@@ -447,60 +192,27 @@ pub fn check(url: &str, name: &str, id: &str, r: &Recipe) -> Checked {
 /// Where the recipe of a repository comes from, with the recipe. `clone` is the folder
 /// that holds the repository, when Dolton fetched it.
 struct Found {
-    recipe: Recipe,
-    from: String,
+    /// None: the workspace has the recipe (the store).
+    recipe: Option<Recipe>,
     clone: Option<PathBuf>,
+    /// Where the recipe comes from, in words.
+    from: String,
 }
 
-/// The repository in a folder of the workspace, as GitHub has it now.
-fn fetch(source: &str, to: &Path) -> Result<()> {
-    if to.exists() {
-        std::fs::remove_dir_all(to)?;
-    }
-    if let Some(p) = to.parent() {
-        std::fs::create_dir_all(p)?;
-    }
-    let url = format!("https://{source}.git");
-    let out = Command::new("git")
-        .args(["clone", "--depth", "1", "--quiet", &url])
-        .arg(to)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
-        .map_err(|_| {
-            anyhow!("git is not on this computer: Dolton needs it to read a repository")
-        })?;
-    if !out.status.success() {
-        bail!(
-            "GitHub did not give the repository https://{source}: {}",
-            String::from_utf8_lossy(&out.stderr)
-                .lines()
-                .last()
-                .unwrap_or("")
-        );
-    }
-    Ok(())
-}
-
+/// The recipe of a repository that the store does not hold: the file of the repository,
+/// else the coding agent of this computer writes it.
 fn find(source: &str, dir: &Path, name: &str) -> Result<Found> {
-    let started = Instant::now();
-    if let Some(recipe) = crate::recipe::from_store(source) {
-        let clone = match recipe.build {
-            Some(_) => {
-                let to = folder(dir, name).join("repo");
-                fetch(source, &to)?;
-                Some(to)
-            }
-            None => None,
-        };
+    if crate::recipe::from_store(source).is_some() {
         return Ok(Found {
-            recipe,
-            from: "the store of Dolton, where it passed the check".into(),
-            clone,
+            recipe: None,
+            clone: None,
+            from: String::new(),
         });
     }
     println!("The store has no recipe for {source}. Dolton reads the repository.");
-    let to = folder(dir, name).join("repo");
-    fetch(source, &to)?;
+    // (beside the work of the runner, and not in the daily copy of the workspace)
+    let to = dir.join(crate::installs::FETCHED).join(name).join("repo");
+    crate::containers::fetch(source, &to)?;
     let own = to.join(crate::recipe::FILE);
     if own.is_file() {
         let recipe = Recipe::read(&std::fs::read_to_string(&own)?)
@@ -513,19 +225,20 @@ fn find(source: &str, dir: &Path, name: &str) -> Result<Found> {
             );
         }
         return Ok(Found {
-            recipe,
-            from: format!("the file {} of the repository", crate::recipe::FILE),
+            recipe: Some(recipe),
             clone: Some(to),
+            from: format!("the file {} of the repository", crate::recipe::FILE),
         });
     }
+    let started = Instant::now();
     let (recipe, agent) = crate::study::write_recipe(source, &to)?;
     Ok(Found {
-        recipe,
+        recipe: Some(recipe),
+        clone: Some(to),
         from: format!(
             "your coding agent ({agent}) wrote it from the repository in {} seconds",
             started.elapsed().as_secs()
         ),
-        clone: Some(to),
     })
 }
 
@@ -558,6 +271,34 @@ pub fn is_own_form(link: &str) -> bool {
         .is_ok()
 }
 
+/// The install runs: the workspace says its state until the application is on.
+fn wait_on(url: &str, name: &str, title: &str) -> Result<Value> {
+    eprint!("Dolton starts {title}");
+    let start = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let v = api("GET", url, &format!("/api/installs/{name}"), None)?;
+        match v["state"].as_str().unwrap_or("") {
+            "on" => {
+                eprintln!();
+                return Ok(v);
+            }
+            "failed" => {
+                eprintln!();
+                bail!("{title} did not start. {}", v["why"].as_str().unwrap_or(""));
+            }
+            _ => {}
+        }
+        if start.elapsed() > Duration::from_secs(3600) {
+            eprintln!();
+            bail!("{title} did not start in one hour. `dolton installed` says its state.");
+        }
+        if start.elapsed().as_secs() % 2 == 0 {
+            eprint!(".");
+        }
+    }
+}
+
 /// `dolton install <link>` for a repository on GitHub.
 pub fn by_link(
     source: &str,
@@ -567,269 +308,185 @@ pub fn by_link(
     yes: bool,
 ) -> Result<()> {
     let began = Instant::now();
-    docker_runs()?;
+    crate::containers::ready()?;
     let name = crate::recipe::name_of(source);
     let found = find(source, dir, &name)?;
-    let r = &found.recipe;
-    shown(r, &found.from);
+    let studied = found.from.starts_with("your coding agent");
+    let clone = found.clone.clone();
+    let asked = api(
+        "POST",
+        url,
+        "/api/installs",
+        Some(json!({
+            "link": format!("https://{source}"),
+            "recipe": found.recipe,
+            "title": title.unwrap_or_default(),
+            "clone": found.clone.map(|c| c.display().to_string()).unwrap_or_default(),
+            "from": found.from,
+        })),
+    )?;
+    shown(&asked);
     if !(yes || yes_at_terminal("Run it for your team?")) {
+        let _ = api("DELETE", url, &format!("/api/installs/{name}"), None);
         bail!("Nothing ran. Say yes at the question, or give --yes.");
     }
-    let home = folder(dir, &name);
-    let kept_file = home.join("kept.json");
-    let mut kept: Kept = std::fs::read_to_string(&kept_file)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    if !r.keys.is_empty() {
-        println!("The keys of the application:");
-        keys(r, &mut kept)?;
-    }
-    if kept.port == 0 {
-        kept.port = free_port()?;
-    }
-    let address = crate::door::address_for(url, &name);
-    let host = address
-        .split_once("://")
-        .map(|(_, h)| h.split(':').next().unwrap_or(h))
-        .unwrap_or("")
-        .to_string();
-
-    // the image
-    let image = match (&r.build, &found.clone) {
-        (Some(b), Some(clone)) => {
-            let tag = format!("dolton-{name}:local");
-            println!("Building the image from the repository. This takes the time that the application needs.");
-            let t = Instant::now();
-            let file = clone.join(&b.dockerfile).display().to_string();
-            let ctx = clone.join(&b.context).display().to_string();
-            docker(&["build", "-q", "-t", &tag, "-f", &file, &ctx])?;
-            println!("  Built in {} seconds.", t.elapsed().as_secs());
-            tag
-        }
-        (Some(_), None) => {
-            bail!("the recipe builds from the repository, and the repository is not here")
-        }
-        (None, _) => {
-            if docker(&["image", "inspect", "-f", "{{.Id}}", &r.image]).is_err() {
-                println!("Downloading the image {}.", r.image);
-                let t = Instant::now();
-                docker(&["pull", "-q", &r.image])?;
-                println!("  Downloaded in {} seconds.", t.elapsed().as_secs());
-            }
-            r.image.clone()
-        }
-    };
-
-    // the network and the containers
-    let net = container(&name);
-    if docker(&["network", "inspect", &net]).is_err() {
-        docker(&[
-            "network",
-            "create",
-            "--label",
-            &format!("{LABEL}={name}"),
-            &net,
-        ])?;
-    }
-    for w in &r.with {
-        let With {
-            name: wname,
-            image: wimage,
-            settings,
-            data,
-            command,
-        } = w;
-        let mut env = BTreeMap::new();
-        for (k, v) in settings {
-            env.insert(k.clone(), filled(v, &host, &address, &mut kept));
-        }
-        let envf = home.join(format!("{wname}.env"));
-        env_file(&envf, &env)?;
-        let cname = format!("{}-{wname}", container(&name));
-        run_one(
-            &name, &cname, wname, wimage, &envf, data, command, None, source,
-        )?;
-    }
-    let mut env = BTreeMap::new();
-    for (k, v) in &r.settings {
-        env.insert(k.clone(), filled(v, &host, &address, &mut kept));
-    }
-    for (k, v) in &kept.keys {
-        if r.keys.iter().any(|x| &x.name == k) {
-            env.insert(k.clone(), v.clone());
-        }
-    }
-    let envf = home.join("app.env");
-    env_file(&envf, &env)?;
-    write_private(&kept_file, &serde_json::to_string_pretty(&kept)?)?;
-    write_private(&home.join("recipe.json"), &serde_json::to_string_pretty(r)?)?;
-    let cname = container(&name);
-    run_one(
-        &name,
-        &cname,
-        "app",
-        &image,
-        &envf,
-        &r.data,
-        &r.command,
-        Some((kept.port, r.port)),
-        source,
-    )?;
-
-    // it is up when it answers
-    let inside = format!("http://127.0.0.1:{}", kept.port);
-    eprint!("Starting {}", r.title);
-    let took = wait_up(
-        &cname,
-        &format!("{inside}{}", r.health),
-        Duration::from_secs(r.start() as u64),
-    )?;
-    println!("  It answers after {} seconds.", took.as_secs());
-
-    // the workspace keeps it
-    let v = service_post(
+    let keys = keys(&asked)?;
+    let title = asked["title"].as_str().unwrap_or(&name).to_string();
+    api(
+        "POST",
         url,
-        json!({"installed": {
-            "name": name, "source": source,
-            "title": title.unwrap_or_else(|| r.title.clone()),
-            "address": inside, "tools": r.tools,
-            "people": r.people, "person_header": r.person_header,
-        }}),
+        &format!("/api/installs/{name}"),
+        Some(json!({"keys": keys.clone(), "yes": true})),
     )?;
-    let id = v["id"].as_str().unwrap_or("").to_string();
-    let c = check(url, &name, &id, r);
-    report(r, &name, url, &id, &c, began.elapsed());
+    let on = match wait_on(url, &name, &title) {
+        Ok(on) => on,
+        // the coding agent wrote the recipe, and the application did not start: the agent
+        // reads the cause and the log, and corrects the recipe one time
+        Err(e) if studied => {
+            let clone = clone.as_deref().unwrap_or(dir);
+            eprint!("{e:#}\n\nYour coding agent corrects the recipe");
+            let recipe = crate::study::correct_recipe(source, clone, &format!("{e:#}"))?;
+            api(
+                "POST",
+                url,
+                "/api/installs",
+                Some(json!({
+                    "link": format!("https://{source}"), "recipe": recipe, "title": title,
+                    "clone": clone.display().to_string(),
+                    "from": "your coding agent wrote it, and corrected it after a first start that failed",
+                    "keys": keys, "yes": true,
+                })),
+            )?;
+            wait_on(url, &name, &title)?
+        }
+        Err(e) => return Err(e),
+    };
+    let id = on["id"].as_str().unwrap_or("").to_string();
+    let health = on["health"].as_str().unwrap_or("/").to_string();
+    let c = check(url, &name, &id, &health, on["tools"] == true);
+    report(&on, url, &c, began.elapsed());
     if !c.door {
-        bail!("The door of Dolton does not reach the application. It runs in the container {cname}: `docker logs {cname}`.");
+        bail!(
+            "The door of Dolton does not reach the application. It runs in the container {}: `docker logs {}`.",
+            crate::containers::container(&name),
+            crate::containers::container(&name)
+        );
     }
     Ok(())
 }
 
-fn report(r: &Recipe, name: &str, url: &str, id: &str, c: &Checked, took: Duration) {
+fn report(on: &Value, url: &str, c: &Checked, took: Duration) {
+    let word = |k: &str| on[k].as_str().unwrap_or("");
     println!();
+    let parts = match (
+        on["seconds"]["dolton"].as_f64(),
+        on["seconds"]["application"].as_f64(),
+    ) {
+        (Some(d), Some(a)) => format!(
+            " Its own first start took {} of them, and Dolton with the image {}.",
+            a.round(),
+            d.round()
+        ),
+        _ => String::new(),
+    };
     println!(
-        "{} is in your workspace, after {} seconds.",
-        r.title,
+        "{} is in your workspace, after {} seconds.{parts}",
+        word("title"),
         took.as_secs()
     );
-    println!("  For people:  {}", crate::door::address_for(url, name));
-    match r.people.as_str() {
+    println!("  For people:  {}", word("address"));
+    match word("people") {
         "header" => println!("               Each person is themself in it: Dolton tells the application who asks."),
         "own" => println!("               It has its own sign-in: a person signs in to it again."),
         _ => println!("               It has no accounts of its own: each person of the team works in it as one user."),
     }
-    if c.tools > 0 {
+    if c.tools > 0 && on["api"] == true {
+        println!("  For agents:  {} tools (read, change and delete through its HTTP API), for each agent that is connected to Dolton. No agent connects again.", c.tools);
+        if on["agents_as_one"] == true {
+            println!("               Its API knows one user: the agents of each person act in it as that user.");
+        }
+    } else if c.tools > 0 {
         println!("  For agents:  {} tools, for each agent that is connected to Dolton. No agent connects again.", c.tools);
-    } else if r.tools.is_empty() {
-        println!("  For agents:  no tools. The application has no MCP server of its own.");
+    } else if !word("tools_why").is_empty() {
+        println!("  For agents:  no tools: {}", word("tools_why"));
+    } else if on["tools"] != true {
+        println!("  For agents:  no tools. The application has no MCP server and no HTTP API that answers behind Dolton.");
     } else {
         println!("  For agents:  no tools yet: {}", c.why_no_tools);
     }
-    println!("  Permissions: {url}/home#applications/{id}");
+    println!("  Permissions: {url}/home#applications/{}", word("id"));
 }
 
-/// `dolton installed`: the installed applications of the workspace and if their containers run.
+/// `dolton installed`: the installed applications of the workspace, each with its state.
 pub fn list(dir: &Path, url: &str) -> Result<()> {
-    let apps = applications(url)?;
-    let mut n = 0;
-    for a in apps.iter().filter(|a| !a["installed"].is_null()) {
-        let name = a["installed"]["name"].as_str().unwrap_or("");
-        let state = if runs(&container(name)) {
-            "runs"
-        } else {
-            "stopped"
+    let v = api("GET", url, "/api/installs", None)?;
+    let all = v["installs"].as_array().cloned().unwrap_or_default();
+    for a in &all {
+        let word = |k: &str| a[k].as_str().unwrap_or("");
+        let state = match word("state") {
+            "on" => "runs",
+            "waits" => "waits for a yes",
+            "failed" => "failed",
+            "leaving" => "leaves",
+            _ => "starts",
         };
         println!(
-            "{:<20} {:<8} {}  ({})",
-            a["title"].as_str().unwrap_or(""),
+            "{:<20} {:<16} {}  ({})",
+            word("title"),
             state,
-            crate::door::address_for(url, name),
-            a["installed"]["source"].as_str().unwrap_or("")
+            word("address"),
+            word("source")
         );
-        n += 1;
+        if word("state") == "failed" {
+            println!("    {}", word("why").lines().next().unwrap_or(""));
+        }
     }
-    // a person took an application out on the page of the workspace: the service starts
-    // and stops no container, so its containers still run
-    for name in left_behind(&apps) {
-        println!(
-            "{name:<20} {:<8} out of the workspace, its containers still run: dolton remove {name}",
-            "left"
-        );
-        n += 1;
-    }
-    if n == 0 {
+    if all.is_empty() {
         println!("No installed application in {}. Install one: dolton install https://github.com/<owner>/<name>", dir.display());
     }
     Ok(())
 }
 
-/// The names of the applications that have containers on this computer and that the
-/// workspace does not hold (any more).
-fn left_behind(apps: &[Value]) -> Vec<String> {
-    let held: Vec<&str> = apps
-        .iter()
-        .filter_map(|a| a["installed"]["name"].as_str())
-        .collect();
-    let mut names: Vec<String> = docker(&[
-        "ps",
-        "-a",
-        "--filter",
-        &format!("label={LABEL}"),
-        "--format",
-        &format!("{{{{.Label \"{LABEL}\"}}}}"),
-    ])
-    .unwrap_or_default()
-    .lines()
-    .map(|l| l.trim().to_string())
-    .filter(|n| crate::recipe::is_name(n) && !held.contains(&n.as_str()))
-    .collect();
-    names.sort();
-    names.dedup();
-    names
-}
-
 /// `dolton remove <name>`: the containers stop and go, and the workspace forgets the
 /// application. Its data stay in their volumes, unless `data` says to remove them too.
-pub fn remove(want: &str, dir: &Path, url: &str, data: bool) -> Result<()> {
-    let apps = applications(url)?;
-    let app = apps
-        .iter()
+pub fn remove(want: &str, url: &str, data: bool) -> Result<()> {
+    let v = api("GET", url, "/api/installs", None)?;
+    let app = v["installs"]
+        .as_array()
+        .into_iter()
+        .flatten()
         .find(|a| {
-            a["installed"]["name"] == want
+            a["name"] == want
                 || a["title"]
                     .as_str()
                     .is_some_and(|t| t.eq_ignore_ascii_case(want))
         })
-        .filter(|a| !a["installed"].is_null());
-    let name = match app {
-        Some(a) => a["installed"]["name"].as_str().unwrap_or("").to_string(),
-        // out of the workspace already (a person took it out on the page): its containers
-        None if left_behind(&apps).iter().any(|n| n == want) => want.to_string(),
-        None => bail!(
-            "the workspace has no installed application {want:?}: `dolton installed` lists them"
-        ),
-    };
-    let label = format!("label={LABEL}={name}");
-    let ids = docker(&["ps", "-aq", "--filter", &label])?;
-    for id in ids.split_whitespace() {
-        docker(&["rm", "-f", id])?;
-    }
-    let _ = docker(&["network", "rm", &container(&name)]);
-    if data {
-        // by the label: a name is matched in part, and "notes" is a part of "notes-2"
-        let vols = docker(&["volume", "ls", "-q", "--filter", &label])?;
-        for v in vols.split_whitespace() {
-            let _ = docker(&["volume", "rm", v]);
+        .ok_or_else(|| {
+            anyhow!(
+                "the workspace has no installed application {want:?}: `dolton installed` lists them"
+            )
+        })?;
+    let name = app["name"].as_str().unwrap_or("");
+    api(
+        "DELETE",
+        url,
+        &format!("/api/installs/{name}{}", if data { "?data=1" } else { "" }),
+        None,
+    )?;
+    // the runner stops the containers: wait until they went
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(120) {
+        let left = api("GET", url, "/api/installs", None)?["installs"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|a| a["name"] == name));
+        if !left {
+            break;
         }
-        let _ = std::fs::remove_dir_all(folder(dir, &name));
-    }
-    if let Some(a) = app {
-        service_post(url, json!({"remove": a["id"]}))?;
+        std::thread::sleep(Duration::from_millis(500));
     }
     println!(
         "{} is out of the workspace. {}",
-        app.and_then(|a| a["title"].as_str()).unwrap_or(&name),
+        app["title"].as_str().unwrap_or(name),
         if data {
             "Its data are removed."
         } else {
@@ -837,63 +494,4 @@ pub fn remove(want: &str, dir: &Path, url: &str, data: bool) -> Result<()> {
         }
     );
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_places_of_a_setting_are_filled_and_a_secret_is_made_one_time() {
-        let mut kept = Kept::default();
-        let a = filled(
-            "{host}|{address}|{secret:db}|{secret:db}|{secret:jwt}",
-            "crm.localhost",
-            "http://crm.localhost:4100",
-            &mut kept,
-        );
-        let parts: Vec<&str> = a.split('|').collect();
-        assert_eq!(
-            (parts[0], parts[1]),
-            ("crm.localhost", "http://crm.localhost:4100")
-        );
-        assert_eq!(parts[2], parts[3]);
-        assert_ne!(parts[2], parts[4]);
-        assert_eq!(parts[2].len(), 48);
-        // the next install gets the same value
-        let again = filled("{secret:db}", "", "", &mut kept);
-        assert_eq!(again, parts[2]);
-        assert_eq!(filled("{secret:open", "", "", &mut kept), "{secret:open");
-    }
-
-    #[test]
-    fn one_folder_of_an_application_is_one_volume_in_each_of_its_containers() {
-        let a = volume_of("twenty", "/app/packages/twenty-server/.local-storage");
-        assert!(
-            a.starts_with("dolton-twenty-app-packages-twenty-server-local-storage-"),
-            "{a}"
-        );
-        assert_eq!(
-            a,
-            volume_of("twenty", "/app/packages/twenty-server/.local-storage")
-        );
-        assert_ne!(volume_of("x", "/a.b"), volume_of("x", "/a/b"));
-        assert_ne!(volume_of("x", "/data"), volume_of("y", "/data"));
-    }
-
-    #[test]
-    fn a_file_with_keys_is_for_this_user_only() {
-        use std::os::unix::fs::PermissionsExt;
-        let tmp = tempfile::tempdir().unwrap();
-        let f = tmp.path().join("a/app.env");
-        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
-        std::fs::write(&f, "old").unwrap();
-        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
-        env_file(&f, &BTreeMap::from([("A".to_string(), "1".to_string())])).unwrap();
-        assert_eq!(std::fs::read_to_string(&f).unwrap(), "A=1\n");
-        assert_eq!(
-            std::fs::metadata(&f).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-    }
 }

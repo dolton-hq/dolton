@@ -247,8 +247,8 @@ pub fn apps(folder: Option<PathBuf>) -> Result<()> {
 
 /// `dolton remove <name>`: an installed application leaves the workspace.
 pub fn remove(name: &str, folder: Option<PathBuf>, data: bool) -> Result<()> {
-    let (dir, url) = workspace(folder)?;
-    crate::install::remove(name, &dir, &url, data)
+    let (_, url) = workspace(folder)?;
+    crate::install::remove(name, &url, data)
 }
 
 fn copy(from: &Path, to: &Path, n: &mut usize) -> Result<()> {

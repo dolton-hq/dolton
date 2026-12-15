@@ -96,7 +96,7 @@
   button.main:hover { opacity: 0.9; background: var(--inverse); }
   button.link { border: 0; background: none; padding: 0; color: var(--link); font-weight: 400; }
   button.link:hover { text-decoration: underline; background: none; }
-  select, input[type=text], input[type=date] { border: 1px solid var(--line2); padding: 5px 10px; background: transparent; border-radius: 6px; }
+  select, input[type=text], input[type=date], input[type=password] { border: 1px solid var(--line2); padding: 5px 10px; background: transparent; border-radius: 6px; }
   input::placeholder { color: var(--faint); }
   input[type=text].wide { flex: 1; min-width: 220px; }
   :focus { outline: none; }
@@ -155,6 +155,18 @@
   .panel { border: 1px solid var(--line2); border-radius: 10px; padding: 0 16px 12px; margin: 0 0 16px; }
   .panel .sec { margin: 12px 0 4px; }
   .panel .note { margin: 10px 0 0; font-size: 13px; max-width: none; }
+  .panel.inst { padding: 14px 16px; }
+  .panel.inst .hd { display: flex; align-items: center; gap: 10px; }
+  .panel.inst .hd > span:nth-child(2) { flex: 1; min-width: 0; }
+  .panel.inst .hd b { font-weight: 500; display: block; }
+  .panel.inst .hd i { font-style: normal; color: var(--soft); font-size: 13px; }
+  .panel.inst .runs { margin: 12px 0 0; padding: 0; list-style: none; color: var(--soft); font-size: 13px; line-height: 1.6; }
+  .panel.inst pre { margin: 10px 0 0; white-space: pre-wrap; font-size: 12px; max-height: 180px; overflow: auto; }
+  .panel.inst .row { margin: 14px 0 0; }
+  .rows.keys { margin-top: 10px; }
+  .rows.keys > li { grid-template-columns: minmax(0, 1fr) 230px auto; padding: 9px 4px; }
+  .rows.keys .what { display: block; color: var(--soft); font-size: 13px; line-height: 1.45; margin-top: 2px; }
+  .rows.keys input { width: 100%; }
   .panel.connect { padding: 14px 16px; }
   .panel.connect .row { margin: 0; flex-wrap: nowrap; }
   .panel.connect .row > div { flex: 1; min-width: 0; line-height: 1.45; }
@@ -409,7 +421,23 @@ const pages = {
 
   async applications() {
     if (state.app) return state.appPart === "settings" ? appSettings() : appView();
-    const [apps, all] = await Promise.all([api("/api/applications"), agentsNow(), attentionNow()]);
+    const [apps, all, , inst, team] = await Promise.all([api("/api/applications"), agentsNow(), attentionNow(), api("/api/installs").catch(() => ({ installs: [] })), hosted]);
+    // the applications that Dolton installs from a repository and that do not run yet: each
+    // one says what will run and takes its keys, and an owner says yes
+    const owner = !team || team.owner;
+    const typed = {};
+    main.querySelectorAll("[data-inst] input[data-key]").forEach((el) => { if (el.value) typed[el.closest("[data-inst]").dataset.inst + "/" + el.dataset.key] = el.value; });
+    const pending = inst.installs.filter((i) => i.state !== "on");
+    state.installing = pending.some((i) => ["wanted", "starting", "leaving"].includes(i.state));
+    const panel = (i) => {
+      const st = { waits: "<span class='dot off'></span>" + (owner ? "Waits for your yes" : "Waits for an owner"), failed: "<span class='dot bad'></span>Did not start", leaving: "<span class='dot off'></span>Leaves" }[i.state] || "<span class='dot ok'></span>Starts";
+      const ask = owner && ["waits", "failed"].includes(i.state);
+      return "<div class='panel inst' data-inst='" + esc(i.name) + "'><div class='hd'><span class='ico " + tint(i.title) + "'>" + esc(String(i.title || "?")[0]) + "</span><span><b>" + esc(i.title) + "</b><i>" + esc(i.source.replace(/^github\.com\//, "")) + (i.licence ? " · " + esc(i.licence) : "") + (i.by ? " · asked by " + esc(i.by) : "") + "</i></span><span class='state'>" + st + "</span></div>" +
+        (i.state === "failed" && i.why ? "<pre>" + esc(i.why) + "</pre>" : "") +
+        "<ul class='runs'>" + (i.about ? "<li>" + esc(i.about) + "</li>" : "") + i.runs.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>" +
+        (ask && i.keys.length ? keyRows(i, false) : "") +
+        (ask ? "<div class='row'><button class='main' data-yes>" + (i.state === "failed" ? "Try again" : "Run it for the team") + "</button><button data-drop>Remove</button></div>" : "") + "</div>";
+    };
     // a card says three things: what the application is, its state, and the agents that reach it
     const card = (t) => {
       const reach = t.gateway ? all.agents.filter((a) => !(t.off || []).includes(a.name)) : [];
@@ -419,8 +447,9 @@ const pages = {
         "<span class='ft'><span class='state'>" + st + "</span>" + (reach.length ? reach.slice(0, 5).map((a) => mark(a.name)).join("") + (reach.length > 5 ? "<span>+" + (reach.length - 5) + "</span>" : "") : "<span>no agent</span>") + "</span></div>";
     };
     const out = apps.applications.filter((t) => t.kind !== "hosted"), own = apps.applications.filter((t) => t.kind === "hosted");
-    show(pageTop([["Applications"]], state.connectApp ? "" : "<button id='app-more'>" + ic("plus") + "Connect an application</button>") +
-      (state.connectApp || !apps.applications.length ? "<div class='panel connect'><div class='row'><input type='text' class='wide' id='app-link' placeholder='Its link, or the name of a product: Linear, Notion, Granola'><button class='main' id='app-go'>Connect</button></div></div>" : "") +
+    show(pageTop([["Applications"]], state.connectApp ? "" : "<button id='app-more'>" + ic("plus") + "Add an application</button>") +
+      (state.connectApp || !(apps.applications.length || pending.length) ? "<div class='panel connect'><div class='row'><input type='text' class='wide' id='app-link' placeholder='A GitHub link, a product (Linear, Notion, Granola), or the link of an MCP server'><button class='main' id='app-go'>Add</button></div></div>" : "") +
+      (pending.length ? "<h3>From GitHub</h3>" + pending.map(panel).join("") : "") +
       (out.length ? "<h3>Connected</h3><div class='grid'>" + out.map(card).join("") + "</div>" : "") +
       (own.length ? "<h3>In this workspace</h3><div class='grid'>" + own.map(card).join("") + "</div>" : ""));
     main.querySelectorAll("[data-app]").forEach((el) => { el.onclick = () => { location.hash = "#applications/" + encodeURIComponent(el.dataset.app); }; el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
@@ -428,8 +457,19 @@ const pages = {
     const go = async () => {
       const link = by("app-link").value.trim();
       if (!link) return;
-      try { const v = await api("/api/applications", { link }); state.connectApp = false; location.hash = "#applications/" + encodeURIComponent(v.application.id); } catch (e) { fail(e); }
+      try {
+        // a repository on GitHub: Dolton installs its application; another link is connected
+        if (/^(https?:\/\/)?(www\.)?github\.com\/[^\/\s]+\/[^\/\s]+\/?$/.test(link)) { await api("/api/installs", { link }); state.connectApp = false; await pages.applications(); return; }
+        const v = await api("/api/applications", { link }); state.connectApp = false; location.hash = "#applications/" + encodeURIComponent(v.application.id);
+      } catch (e) { fail(e); }
     };
+    main.querySelectorAll("[data-inst]").forEach((el) => {
+      const name = el.dataset.inst, at = "/api/installs/" + encodeURIComponent(name);
+      el.querySelectorAll("input[data-key]").forEach((k) => { if (typed[name + "/" + k.dataset.key]) k.value = typed[name + "/" + k.dataset.key]; });
+      const yes = el.querySelector("[data-yes]"), drop = el.querySelector("[data-drop]");
+      if (yes) yes.onclick = async () => { try { await api(at, { keys: keysOf(el), yes: true }); await pages.applications(); } catch (e) { fail(e); } };
+      if (drop) drop.onclick = async () => { try { await call(at, undefined, "DELETE"); await pages.applications(); } catch (e) { fail(e); } };
+    });
     if (by("app-go")) { by("app-go").onclick = go; by("app-link").onkeydown = (e) => { if (e.key === "Enter") go(); }; }
   },
 
@@ -524,6 +564,11 @@ const pages = {
 
 const appKind = (t) => t.installed ? "Installed from GitHub" : ({ hosted: "Lives in this workspace", mcp: "An MCP server", web: "A website" }[t.kind] || esc(t.kind || ""));
 const hostOf = (address) => { try { return new URL(address).host; } catch (e) { return String(address || ""); } };
+// The keys of an installed application: its name, what it is for, and a field that takes a
+// value and never shows one. `save`: each row keeps its own value (the settings of an
+// application that runs).
+const keyRows = (i, save) => "<ul class='rows keys'>" + i.keys.map((k) => "<li><span><span class='mono'>" + esc(k.name) + "</span><span class='what'>" + esc(k.what) + "</span></span><input type='password' autocomplete='off' data-key='" + esc(k.name) + "' placeholder='" + (k.set ? "Set" : k.needed ? "Needed" : "Not set") + "'>" + (save ? "<button data-key-save='" + esc(k.name) + "'>Save</button>" : "<span></span>") + "</li>").join("") + "</ul>";
+const keysOf = (el) => { const out = {}; el.querySelectorAll("input[data-key]").forEach((k) => { if (k.value.trim()) out[k.dataset.key] = k.value.trim(); }); return out; };
 // the address of an installed application for people: its own name in front of the host of the workspace
 const doorOf = (t) => location.protocol + "//" + t.installed.name + "." + (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? "localhost" : location.hostname) + (location.port ? ":" + location.port : "");
 const peopleWords = (t) => ({ header: "each person is themself in it", own: "it has its own sign-in", one: "one user for the team" }[t.installed.people] || "");
@@ -599,8 +644,10 @@ async function appSettings() {
   const t = apps.applications.find((x) => x.id === state.app);
   if (!t) { location.hash = "#applications"; return; }
   const pagePath = "/drive/apps/" + t.id + "/page/index.html";
-  const [rules, share, page] = await Promise.all([api("/api/applications/" + encodeURIComponent(t.id) + "/rules").catch(() => ({ rules: [] })), t.kind === "hosted" ? api("/api/applications/" + encodeURIComponent(t.id) + "/share").catch(() => null) : null,
-    t.kind === "hosted" ? api("/api/drive?" + q({ path: pagePath })).catch(() => null) : null]);
+  const [rules, share, page, inst, team] = await Promise.all([api("/api/applications/" + encodeURIComponent(t.id) + "/rules").catch(() => ({ rules: [] })), t.kind === "hosted" ? api("/api/applications/" + encodeURIComponent(t.id) + "/share").catch(() => null) : null,
+    t.kind === "hosted" ? api("/api/drive?" + q({ path: pagePath })).catch(() => null) : null, t.installed ? api("/api/installs/" + encodeURIComponent(t.installed.name)).catch(() => null) : null, hosted]);
+  // the keys of an installed application: an owner sets them, and nobody reads them
+  const keysHtml = inst && inst.keys.length && (!team || team.owner) ? "<div class='sec'><h3>Keys</h3><span class='soft' id='key-said'>" + (inst.state === "on" ? "" : "It starts again now.") + "</span></div>" + keyRows(inst, true) : "";
   // the versions of the page: who wrote each one and when; an earlier one comes back with one click
   const versions = page && page.history ? page.history.filter((c) => c.hash).slice().reverse() : [];
   const versionsHtml = t.kind !== "hosted" ? "" : "<div class='sec'><h3>Versions of the page</h3><span class='soft' id='ver-said'></span></div>" + (versions.length ? "<ul class='rows vers'>" + versions.slice(0, 12).map((c, i) => "<li>" + mark(c.by) + "<span class='cut'><b>Version " + c.version + "</b> <span class='soft'>by " + esc(c.by) + "</span></span><span class='soft mono'>" + when(c.at) + "</span>" +
@@ -616,14 +663,19 @@ async function appSettings() {
   const level = (a) => (t.off || []).includes(a) ? "off" : (t.read || []).includes(a) ? "read" : "write";
   const needs = t.signed_in === false;
   show(pageTop([["Applications", "data-back"], [t.title, "data-app-back"], ["Settings"]], (needs ? "<button class='main' id='app-in'>Sign in</button>" : t.signed_in && !t.open ? "<button id='app-out'>Sign out</button>" : "") + "<button id='app-gone'>Remove</button>") +
-    "<p class='facts'><span>" + appKind(t) + "</span>" + (t.address ? "<span class='mono'>" + esc(t.address) + "</span>" : "") + "<span>" + (t.installed ? peopleWords(t) : signWords(t)) + "</span></p>" +
+    "<p class='facts'><span>" + appKind(t) + "</span>" + (t.address ? "<span class='mono'>" + esc(t.address) + "</span>" : "") + "<span>" + (t.installed ? peopleWords(t) : signWords(t)) + "</span>" + (inst && inst.agents_as_one ? "<span>its API knows one user: the agents of each person act as that user</span>" : "") + "</p>" +
     "<div class='sec'><h3>Accessible by</h3><span class='soft' id='acc-said'></span></div>" + (!t.gateway ? "<p class='note'>The agents do not reach this application through Dolton.</p>" : all.agents.length ? "<ul class='rows acc'>" + all.agents.map((a) => "<li>" + mark(a.name) + "<span class='cut'>" + esc(a.display || a.name) + "</span><select data-level='" + esc(a.name) + "'>" +
       levels.map((l) => "<option value='" + l + "'" + (l === level(a.name) ? " selected" : "") + ">" + ({ off: "Off", read: "Read only", write: "Read and write" }[l]) + "</option>").join("") + "</select></li>").join("") + "</ul>" : "<p class='note'>No agent yet.</p>") +
-    shareHtml + versionsHtml +
+    keysHtml + shareHtml + versionsHtml +
     "<h3>Rules</h3>" + (rules.rules.length ? "<table><tr><th>Tool</th><th>The rule</th></tr>" + rules.rules.map((r) => "<tr><td class='mono'>" + esc(r.tool === "*" ? "each tool" : r.tool) + "</td><td>" + esc(ruleWords(r)) + (r.why ? " <span class='soft'>" + esc(r.why) + "</span>" : "") + "</td></tr>").join("") + "</table>" : "<p class='note'>No rule. Each agent calls each tool that its level allows.</p>"));
   main.querySelectorAll("[data-back-to]").forEach((b) => b.onclick = async () => {
     if (!confirm("Put version " + b.dataset.backTo + " of the page back? The page of now stays in the list as a version.")) return;
     try { await api("/api/drive", { command: "restore", path: pagePath, version: Number(b.dataset.backTo), why: "an earlier version of the page, put back by a person" }); await appSettings(); by("ver-said").textContent = "Put back."; } catch (e) { fail(e); }
+  });
+  main.querySelectorAll("[data-key-save]").forEach((b) => b.onclick = async () => {
+    const field = main.querySelector("input[data-key='" + b.dataset.keySave + "']");
+    if (!field.value.trim()) return;
+    try { await api("/api/installs/" + encodeURIComponent(t.installed.name), { keys: { [b.dataset.keySave]: field.value.trim() } }); await appSettings(); by("key-said").textContent = "Saved. The application starts again with it."; } catch (e) { fail(e); }
   });
   const shared = async (body) => { try { await api("/api/applications/" + encodeURIComponent(t.id) + "/share", body); await appSettings(); by("share-said").textContent = "Saved."; } catch (e) { fail(e); } };
   if (by("share-level")) by("share-level").onchange = (e) => shared({ level: e.target.value });
@@ -719,7 +771,7 @@ window.addEventListener("hashchange", route);
 let reading = false;
 setInterval(async () => {
   const part = location.hash.slice(1).split("&")[0].split("/")[0];
-  if (document.hidden || reading || state.connect || !["activity", "agents"].includes(part)) return;
+  if (document.hidden || reading || state.connect || !(["activity", "agents"].includes(part) || (part === "applications" && state.installing && !state.app))) return;
   const at = document.activeElement;
   if (at && main.contains(at) && /^(INPUT|SELECT|TEXTAREA)$/.test(at.tagName)) return;
   reading = true;

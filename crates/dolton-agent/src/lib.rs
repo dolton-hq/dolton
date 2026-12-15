@@ -24,9 +24,11 @@ pub mod access;
 /// The rules of one application: what a call of one of its tools must be like.
 pub mod app_rules;
 pub mod applications;
+pub mod bridge;
 pub mod connector;
 /// What an agent reaches, set on one page, and the mark on a tool that deletes.
 pub mod consent;
+pub mod containers;
 pub mod copies;
 pub mod create;
 /// The drive of a team: one tree of files, each change with a version and a history.
@@ -38,6 +40,7 @@ pub mod hosted;
 pub mod http;
 pub mod inapp;
 pub mod install;
+pub mod installs;
 pub mod journal;
 pub mod kept;
 pub mod kit;
