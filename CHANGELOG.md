@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.3
+
+- **A page that says that an application starts.** A person who opened an application
+  while its server started saw an error as text. Now the page says that the application
+  starts, and the application opens by itself when it answers.
+
 ## 0.5.2
 
 - **The host of an application is the application's at each address.** On the host of an
