@@ -14,6 +14,7 @@
 //! * `settings`: the settings from the environment
 //! * `web`: the web form of Dolton, served at `/app/`
 
+pub mod apphost;
 pub mod control;
 pub mod db;
 pub mod frame;

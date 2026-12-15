@@ -163,53 +163,8 @@ pub fn read(h: &Http, reader: &Who, f: &Filter) -> Result<Vec<Entry>> {
             ),
         });
     }
-    // the messages
-    for c in crate::talk::threads(h)? {
-        for m in c["messages"].as_array().into_iter().flatten() {
-            let Some(at) = m["at"]
-                .as_str()
-                .and_then(dolton_core::collab::ms_of_rfc3339)
-            else {
-                continue;
-            };
-            all.push(Entry {
-                at,
-                who: m["author"].as_str().unwrap_or("").into(),
-                act: "message".into(),
-                system: "Conversations".into(),
-                words: cut(&m["text"].as_str().unwrap_or("").replace('\n', " "), 160),
-                ok: true,
-                about: c["id"].as_str().unwrap_or("").into(),
-                task: String::new(),
-                id: String::new(),
-            });
-        }
-    }
     // the changes of the files that the reader may read
     for c in h.drive.changes_for(&ws, reader) {
-        // a message between agents: who sent it to whom, and its id; its words are in the conversation
-        if let Some((to, file)) = c
-            .path
-            .strip_prefix(&format!("{}/inbox/", crate::drive::ROOT))
-            .and_then(|r| r.split_once('/'))
-        {
-            // (Dolton removed an old message: the line of the day it was sent stays)
-            if c.op == "delete" {
-                continue;
-            }
-            all.push(Entry {
-                at: c.at.max(0) as u64,
-                who: c.by.clone(),
-                act: "message".into(),
-                system: "Messages".into(),
-                words: format!("sent a message to {to}"),
-                ok: true,
-                about: crate::drive::id_of_message(file).to_string(),
-                task: c.task.clone(),
-                id: String::new(),
-            });
-            continue;
-        }
         all.push(Entry {
             at: c.at.max(0) as u64,
             who: c.by.clone(),

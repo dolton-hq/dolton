@@ -14,8 +14,13 @@
 # once in a browser. An agent
 # is connected by its person, from the app or from the agent's program.
 #
-# --domain <name> gives the team HTTPS at that name: Caddy (a fourth container) gets the
+# The team has four containers: the frame, the gateway, the team's service and the runner.
+# The runner starts the applications that the team installs from a repository (dolton
+# install <GitHub link>): it is the one part that holds the socket of Docker.
+#
+# --domain <name> gives the team HTTPS at that name: Caddy (a fifth container) gets the
 # certificate by itself. The name must point to this server, with ports 80 and 443 open.
+# An installed application answers at <its name>.<name>: point *.<name> to this server too.
 # --url is the address that people and agents use when you put your own HTTPS in front
 # of the gateway's port instead (a reverse proxy, or a tunnel such as Tailscale). With
 # neither, the address is this server only: http://127.0.0.1:8090.
@@ -75,6 +80,8 @@ case "$cmd" in
       set_var DOLTON_WORK_SECRET pending
       echo "the settings are in $env (mode 600)"
     fi
+    # the key of the runner (a team that started before the runner gets it now)
+    [ -n "$(get_var DOLTON_RUNNER_KEY)" ] || set_var DOLTON_RUNNER_KEY "$(secret)$(secret)"
     # a domain given at a later start: HTTPS from now on
     if [ -n "$domain" ]; then
       set_var DOLTON_DOMAIN "$domain"
@@ -105,10 +112,11 @@ case "$cmd" in
       set_var DOLTON_WORK_SECRET "$(compose exec -T gateway cat /tmp/work.secret)"
       compose exec -T gateway rm -f /tmp/work.secret
     fi
-    compose up -d team
+    compose up -d team runner
     if [ -n "$(get_var DOLTON_DOMAIN)" ]; then
       compose --profile https up -d https
-      echo "HTTPS: Caddy asks for the certificate of $(get_var DOLTON_DOMAIN) now. The name must point to this server, and ports 80 and 443 must be open."
+      echo "HTTPS: Caddy asks for the certificate of $(get_var DOLTON_DOMAIN) at the first request. The name must point to this server, and ports 80 and 443 must be open."
+      echo "An installed application answers at <its name>.$(get_var DOLTON_DOMAIN): point *.$(get_var DOLTON_DOMAIN) to this server too."
     fi
     echo "The team \"$(get_var DOLTON_TEAM_NAME)\" runs at $(get_var DOLTON_URL)."
     echo "The one-time link of $(get_var DOLTON_OWNER) (10 minutes):"

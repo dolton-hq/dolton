@@ -40,7 +40,7 @@ const GROUP_TTL: Duration = Duration::from_secs(30);
 const PASS_MINUTES: u64 = 2;
 
 /// The headers that stay with one hop.
-const HOP: [&str; 9] = [
+pub(crate) const HOP: [&str; 9] = [
     "host",
     "connection",
     "keep-alive",
@@ -52,7 +52,7 @@ const HOP: [&str; 9] = [
     "upgrade",
 ];
 /// The headers only the gateway sets: whatever a client sends in them goes.
-const STRIP: [&str; 11] = [
+pub(crate) const STRIP: [&str; 14] = [
     "authorization",
     "x-dolton-vendor",
     "x-dolton-person",
@@ -64,6 +64,10 @@ const STRIP: [&str; 11] = [
     "x-dalton-role",
     "x-dolton-door",
     "x-forwarded-prefix",
+    // who asks, for an installed application: the team's machine sets them
+    "x-forwarded-host",
+    "x-forwarded-user",
+    "x-forwarded-email",
 ];
 
 const NO_TOKEN: &str = "This Dolton gateway lets in a known agent or person only. An agent sends `Authorization: Bearer <its dolton_ token>` (the team's owner makes one with `dolton-gateway agent add`). A person opens the one-time link of `dolton-gateway person link`.";
@@ -96,6 +100,8 @@ pub struct Gateway {
     /// The sessions on the team's machine of the other agents of a shared
     /// connection: by team, the client's session and the agent.
     sibling_sessions: Mutex<HashMap<String, String>>,
+    /// The sessions of people at the hosts of installed applications (`crate::apphost`).
+    pub(crate) apps: crate::apphost::AppHosts,
 }
 
 impl Gateway {
@@ -152,6 +158,7 @@ impl Gateway {
             wake,
             groups: Mutex::new(HashMap::new()),
             sibling_sessions: Mutex::new(HashMap::new()),
+            apps: Default::default(),
         }))
     }
 
@@ -282,6 +289,7 @@ pub fn router(gw: Arc<Gateway>) -> Router {
         .merge(crate::setup::routes())
         .merge(crate::signin::routes())
         .merge(crate::web::routes())
+        .merge(crate::apphost::routes())
         .fallback(forward)
         .with_state(gw)
 }
@@ -1320,6 +1328,12 @@ async fn shared_forward(
 }
 
 pub(crate) async fn forward(State(gw): State<Arc<Gateway>>, req: Request) -> Response {
+    // the host of an installed application: its own sign-in, then the team's machine
+    if let Some(app) =
+        header_str(req.headers(), "host").and_then(|h| crate::apphost::name_in(&gw, h))
+    {
+        return crate::apphost::serve(gw, req, app).await;
+    }
     let started = Instant::now();
     let method = req.method().clone();
     let path = req.uri().path().to_string();

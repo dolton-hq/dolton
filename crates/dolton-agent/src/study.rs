@@ -62,18 +62,50 @@ fn agent() -> Result<(String, &'static str)> {
     bail!("The store has no recipe for this repository, and this computer has no coding agent to write one (Claude Code or Codex). Install one, or write {} at the top of the repository.", crate::recipe::FILE)
 }
 
+/// The task of the agent. `again`: Dolton refused the recipe that the agent wrote.
+/// `failed`: Dolton ran that recipe and the application did not start.
 fn task(source: &str, again: Option<&str>) -> String {
     let mut t = format!(
         "{GUIDE}\n\nThe repository is in the current folder. Its source is `{source}`: write exactly that in `source`. Write `{}` at the top of this folder now.",
         crate::recipe::FILE
     );
-    if let Some(why) = again {
-        t.push_str(&format!(
+    match again {
+        Some(why) if why.starts_with(DID_NOT_START) => t.push_str(&format!(
+            "\n\nYou wrote a recipe already, and Dolton ran it. {why}\nRead your `{}`, find the cause in the repository (a setting that is missing, a wrong port or command, a container that it needs, too little time for the start), correct the recipe, and write the file again.",
+            crate::recipe::FILE
+        )),
+        Some(why) => t.push_str(&format!(
             "\n\nYou wrote a recipe already, and Dolton refused it: {why}\nRead your `{}`, correct that part, and write the file again.",
             crate::recipe::FILE
-        ));
+        )),
+        None => {}
     }
     t
+}
+
+/// The first words of the cause when the application of a recipe did not start.
+const DID_NOT_START: &str = "The application did not start";
+
+/// The agent wrote a recipe, Dolton ran it, and the application did not start: the agent
+/// corrects the recipe one time, with the cause and the last lines of the log.
+pub fn correct_recipe(source: &str, clone: &Path, cause: &str) -> Result<Recipe> {
+    let (program, kind) = agent()?;
+    let most = std::env::var(TIME_VAR)
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .map(Duration::from_secs)
+        .unwrap_or(MOST);
+    // the recipe that ran is in the folder: the agent reads it and writes it again
+    let cause: String = cause.chars().take(4000).collect();
+    run(
+        &program,
+        kind,
+        clone,
+        &task(source, Some(&format!("{DID_NOT_START}: {cause}"))),
+        most,
+    )?;
+    eprintln!();
+    read(source, clone)
 }
 
 /// One run of the agent in `clone`. It ends when the agent ends, or after `most`.
@@ -175,7 +207,7 @@ fn read(source: &str, clone: &Path) -> Result<Recipe> {
             );
         }
     }
-    let r = Recipe::read(&text)?;
+    let mut r = Recipe::read(&text)?;
     if r.source != source {
         bail!(
             "its source is {:?} and the repository is {source:?}",
@@ -194,6 +226,19 @@ fn read(source: &str, clone: &Path) -> Result<Recipe> {
                 "it names the build folder {:?}, and the repository has no such folder",
                 b.context
             );
+        }
+    }
+    // a Dockerfile that the agent wrote is no file of the repository: the recipe brings
+    // its text, so each machine that builds the image has it
+    if let Some(b) = &mut r.build {
+        let tracked = std::process::Command::new("git")
+            .arg("-C")
+            .arg(clone)
+            .args(["ls-files", "--error-unmatch", &b.dockerfile])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !tracked && clone.join(".git").exists() {
+            b.text = std::fs::read_to_string(clone.join(&b.dockerfile))?;
         }
     }
     Ok(r)

@@ -6,7 +6,6 @@ license.workspace = true
 description = "What the team's service and the gateway of Dolton share: ids and times, the rule for an outbound address, and the signed pass of the gateway"
 
 [dependencies]
-serde.workspace = true
 serde_json.workspace = true
 blake3.workspace = true
 url = "2"

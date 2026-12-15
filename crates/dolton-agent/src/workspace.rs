@@ -38,10 +38,6 @@ pub struct Agent {
         skip_serializing_if = "Option::is_none"
     )]
     pub display_name: Option<String>,
-    /// How the agent is woken when a message comes into its inbox and no session
-    /// of it waits: a webhook or a command (`crate::inbox`). None: never.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wake: Option<crate::inbox::Wake>,
     /// The agent program of the session, in the words of its MCP clientInfo
     /// ("Claude Code").
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,7 +75,6 @@ impl Agent {
             name: name.into(),
             role: role.into(),
             display_name: None,
-            wake: None,
             program: None,
             person: None,
             person_name: None,
@@ -277,10 +272,6 @@ pub struct Workspace {
     /// when it is not the default.
     #[serde(default, skip_serializing_if = "TrashSettings::is_default")]
     pub trash: TrashSettings,
-    /// How long the messages between agents are kept. Written to the file only when it
-    /// is not the default.
-    #[serde(default, skip_serializing_if = "MessagesSettings::is_default")]
-    pub messages: MessagesSettings,
     /// If the service looks for a new version of Dolton. Written to the file only when
     /// it is not the default.
     #[serde(default, skip_serializing_if = "UpdateSettings::is_default")]
@@ -340,35 +331,6 @@ impl Default for UpdateSettings {
 impl UpdateSettings {
     pub fn is_default(&self) -> bool {
         *self == UpdateSettings::default()
-    }
-}
-
-/// The messages between agents: `{"days": 30}`.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-pub struct MessagesSettings {
-    /// Days that the text of a message is kept after it was sent. 0: for ever.
-    #[serde(default = "default_message_days")]
-    pub days: u64,
-}
-
-/// The most days that the setting takes (ten years).
-pub const MESSAGE_DAYS_MOST: u64 = 3650;
-
-fn default_message_days() -> u64 {
-    30
-}
-
-impl Default for MessagesSettings {
-    fn default() -> MessagesSettings {
-        MessagesSettings {
-            days: default_message_days(),
-        }
-    }
-}
-
-impl MessagesSettings {
-    pub fn is_default(&self) -> bool {
-        *self == MessagesSettings::default()
     }
 }
 

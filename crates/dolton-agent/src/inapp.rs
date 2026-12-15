@@ -41,7 +41,7 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
@@ -1151,18 +1151,11 @@ const EMPTY_PAGE: &str = "<!doctype html><meta charset=\"utf-8\"><title>New appl
 
 // ---------------------------------------------------------------- what the team knows
 
-/// What a page reads of the team: `agents`, `notes` (the first
-/// page of the shared notes), `applications` (each with the address of its page, when it
-/// lives here) or `me` (the person of the page). Nothing is changed.
+/// What a page reads of the team: `agents`, `applications` (each with the address of its
+/// page, when it lives here) or `me` (the person of the page). Nothing is changed.
 pub fn team(h: &Http, what: &str, person: &str) -> Result<Value> {
     Ok(match what {
-        "agents" => json!({"agents": crate::talk::agents(h)?}),
-        "notes" => {
-            let ws = h.load()?;
-            let text =
-                std::fs::read_to_string(ws.memory_dir().join("MEMORY.md")).unwrap_or_default();
-            json!({"notes": text})
-        }
+        "agents" => json!({"agents": crate::roster::agents(h)?}),
         // the applications of the workspace, for a page that leads to them (a canvas of the
         // company): one that lives here comes with the address of its page for this person
         "applications" => {
@@ -1193,26 +1186,8 @@ pub fn team(h: &Http, what: &str, person: &str) -> Result<Value> {
                 .unwrap_or_else(|| person.to_string());
             json!({"id": person, "name": name, "team": ws.name})
         }
-        _ => bail!("a page reads agents, notes, applications or me of the team, not {what:?}"),
+        _ => bail!("a page reads agents, applications or me of the team, not {what:?}"),
     })
-}
-
-/// The person of the page says a thing to an agent of the team, from the page: the agent
-/// gets it as a message of that person (a mark on a board, a request on a record).
-pub fn say(h: &Http, person: &str, agent: &str, text: &str, about: &Value) -> Result<Value> {
-    let ws = h.load()?;
-    ws.agent(agent)?;
-    let mut more = json!({"text": text.trim()});
-    if !about.is_null() {
-        more["about"] = about.clone();
-    }
-    let t = h
-        .inbox
-        .asks
-        .open(person, text, agent, &more)
-        .map_err(|e| anyhow!(e))?;
-    h.inbox.refresh();
-    Ok(json!({"conversation": t["id"]}))
 }
 
 // ---------------------------------------------------------------- the tools of the agents
@@ -2082,41 +2057,6 @@ async fn api_team(State(h): State<Http>, UrlPath((_team, app, token, what)): AtM
     }
 }
 
-async fn api_say(State(h): State<Http>, UrlPath((_team, app, token)): At, body: Bytes) -> Response {
-    match run(move || {
-        let r = who(&h, &app, &token)?;
-        if r.guest {
-            bail!("only a person of the team writes to an agent");
-        }
-        if stranger_page(&h, &app) {
-            bail!("{STRANGER}");
-        }
-        if r.draft {
-            // a test of a draft sends no message: it says what it would have sent
-            return Ok(json!({"conversation": "draft", "draft": true}));
-        }
-        let person = r.person;
-        let b: Value =
-            serde_json::from_slice(&body).map_err(|_| anyhow!("send {{agent, text}} as JSON"))?;
-        say(
-            &h,
-            &person,
-            b["agent"].as_str().unwrap_or(""),
-            b["text"].as_str().unwrap_or(""),
-            &b["about"],
-        )
-    })
-    .await
-    {
-        Ok(v) => {
-            let mut r = Json(v).into_response();
-            open_to_page(r.headers_mut());
-            r
-        }
-        Err(e) => no(StatusCode::BAD_REQUEST, e),
-    }
-}
-
 async fn api_file(
     State(h): State<Http>,
     method: axum::http::Method,
@@ -2195,7 +2135,6 @@ pub fn router(h: Http) -> Router {
             &format!("{BASE}/api/team/{{what}}"),
             get(api_team).options(preflight),
         )
-        .route(&format!("{BASE}/api/say"), post(api_say).options(preflight))
         .route(
             &format!("{BASE}/api/copy"),
             get(api_copy).options(preflight),

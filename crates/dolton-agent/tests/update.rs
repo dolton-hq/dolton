@@ -326,12 +326,7 @@ fn update_starts_the_workspace_again_and_its_data_stay() {
             .args(words);
         out(&mut c)
     };
-    let (ok, said) = agent(&[
-        "files",
-        "write",
-        "/drive/team/plan.md",
-        "text=The plan of alpha.",
-    ]);
+    let (ok, said) = agent(&["setup", "make=Plan of alpha"]);
     assert!(ok, "{said}");
     let hello = ureq::post(&format!("{url}/mcp?agent=codex"))
         .send_json(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "codex", "version": "0"}}}))
@@ -353,8 +348,11 @@ fn update_starts_the_workspace_again_and_its_data_stay() {
         "the same address, so each agent finds it again"
     );
     assert_ne!(pid_after, pid, "the service of the new program");
-    let (ok, read) = agent(&["files", "read", "/drive/team/plan.md"]);
-    assert!(ok && read.contains("The plan of alpha."), "{read}");
+    let (ok, read) = agent(&["apps", "tools", "Plan of alpha"]);
+    assert!(
+        ok && !read.trim().is_empty(),
+        "the application of before the update is there: {read}"
+    );
     // a session of before the update is told to start again, and a new start works
     let old = ureq::post(&format!("{url}/mcp?agent=codex"))
         .set("mcp-session-id", &session)

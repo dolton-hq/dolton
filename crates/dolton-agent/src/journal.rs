@@ -7,10 +7,8 @@ use anyhow::Result;
 use std::io::Write;
 use std::path::Path;
 
-pub const BRIEF: &str = "brief.md";
 pub const LOG: &str = "log.md";
 
-const BRIEF_TEMPLATE: &str = "# Brief\n\n<!-- The project context for every agent of this workspace: the goal, who it is for, the deadlines, the house rules. Each session reads the first lines of this file. -->\n";
 const LOG_HEAD: &str = "# Log\n\nThe sessions of this workspace, oldest first. Each entry starts with \"## [date time] kind | agent | session\". Add entries at the end; do not change old ones.\n";
 
 /// Milliseconds since 1970, now.
@@ -56,38 +54,6 @@ pub fn cut(text: &str, n: usize) -> String {
 }
 
 // ------------------------------------------------------------------ brief
-
-/// `brief.md`, made from the template when it is not there.
-pub fn ensure_brief(dir: &Path) -> Result<()> {
-    let p = dir.join(BRIEF);
-    if !p.exists() {
-        std::fs::write(&p, BRIEF_TEMPLATE)?;
-    }
-    Ok(())
-}
-
-/// The lines of `brief.md` that say something (no title, no blank line, no
-/// comment), at most `n`.
-pub fn brief_lines(dir: &Path, n: usize) -> Vec<String> {
-    let text = std::fs::read_to_string(dir.join(BRIEF)).unwrap_or_default();
-    let mut out = Vec::new();
-    let mut in_comment = false;
-    for l in text.lines() {
-        let t = l.trim();
-        if in_comment || t.starts_with("<!--") {
-            in_comment = !t.contains("-->");
-            continue;
-        }
-        if t.is_empty() || t == "# Brief" {
-            continue;
-        }
-        out.push(l.trim_end().to_string());
-        if out.len() == n {
-            break;
-        }
-    }
-    out
-}
 
 // -------------------------------------------------------------------- log
 
@@ -226,23 +192,6 @@ mod tests {
         assert_eq!(
             (count(1, "item"), count(2, "item")),
             ("1 item".into(), "2 items".into())
-        );
-    }
-
-    #[test]
-    fn the_brief_starts_as_a_template_with_nothing_to_say() {
-        let tmp = tempfile::tempdir().unwrap();
-        ensure_brief(tmp.path()).unwrap();
-        assert!(brief_lines(tmp.path(), 5).is_empty());
-        std::fs::write(
-            tmp.path().join(BRIEF),
-            "# Brief\n<!-- a\nb -->\nA pitch for Acme.\n\nDue 1 November.\nThird.\n",
-        )
-        .unwrap();
-        ensure_brief(tmp.path()).unwrap();
-        assert_eq!(
-            brief_lines(tmp.path(), 2),
-            ["A pitch for Acme.", "Due 1 November."]
         );
     }
 }

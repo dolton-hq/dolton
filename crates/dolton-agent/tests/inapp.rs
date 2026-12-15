@@ -126,17 +126,6 @@ fn a_person_makes_an_application_and_its_page_is_served_closed_in() {
     let shot = ureq::get(&format!("{page}files/shot.png")).call().unwrap();
     assert_eq!(shot.header("content-type").unwrap(), "image/png");
 
-    // the person's words from the page reach the agent as a message of that person
-    let said: Value = ureq::post(&format!("{page}api/say"))
-        .send_json(json!({"agent": "builder", "text": "Make the title larger."}))
-        .unwrap()
-        .into_json()
-        .unwrap();
-    assert!(
-        said["conversation"].as_str().unwrap().starts_with("ws#"),
-        "{said}"
-    );
-
     // what the page may NOT do: the routes of the team's service refuse a page with no origin
     let no = ureq::get(&format!("{base}/api/applications"))
         .set("Origin", "null")
@@ -343,7 +332,7 @@ fn a_link_for_everybody_opens_the_application_in_a_browser_and_no_more() {
         (me["id"].clone(), me["guest"].clone()),
         (json!("guest"), json!(true))
     );
-    // a guest changes nothing, reads nothing of the team, and writes to no agent
+    // a guest changes nothing, and reads nothing of the team
     let refused = |r: Result<ureq::Response, ureq::Error>| match r {
         Err(ureq::Error::Status(400, r)) => r.into_string().unwrap(),
         other => panic!("not refused: {other:?}"),
@@ -363,12 +352,6 @@ fn a_link_for_everybody_opens_the_application_in_a_browser_and_no_more() {
             "{what}"
         );
     }
-    assert!(refused(
-        ureq::post(&format!("{page}api/say"))
-            .send_json(json!({"agent": "builder", "text": "do it"}))
-    )
-    .contains("only a person of the team"));
-
     // the person lets guests change: a guest's record says that a guest wrote it
     post(&share, json!({"level": "change"}));
     ureq::put(&format!("{page}api/records/items/i2"))
@@ -591,13 +574,6 @@ fn an_agent_changes_a_page_in_a_draft_and_the_people_see_it_when_it_is_published
     assert_eq!(records(&at)["records"]["test"]["text"], "from a test");
     assert_eq!(records(&at)["records"]["d1"]["text"], "the person's own");
     assert_eq!(records(&live)["records"]["test"], Value::Null);
-    let sent: Value = ureq::post(&format!("{at}api/say"))
-        .send_json(json!({"agent": "builder", "text": "hello"}))
-        .unwrap()
-        .into_json()
-        .unwrap();
-    assert_eq!(sent["draft"], true);
-
     // published: the page of the people is the draft, their records are as they left them
     call("publish_draft", json!({})).unwrap();
     assert_eq!(text(&live), "<h1>v2</h1>");

@@ -2,6 +2,17 @@
 
 ## 0.5.0
 
+- **Dolton is a gateway to applications, and no more.** An agent has three tools: `app`,
+  `setup` and `agents`. These parts are out: the tools `files`, `message` and
+  `wait_for_work`, the inbox and the conversations, the cards of the agents, the wake of
+  an agent that is off (`dolton listen`), the search and the text of documents, the
+  access rules of paths, and the pages Files and Conversations. The commands `dolton
+  files`, `dolton send`, `dolton talk` and `dolton listen` are out with them. The guide
+  for agents is version 14.
+  - The applications that live in the workspace stay (`dolton create`, the kit): their
+    records and pages keep their versions.
+  - A `workspace.json` of before still loads. The files of the drive of before stay on
+    the disk, in the folder of the workspace: Dolton removes none, and no tool reads them.
 - **Install any open-source application by its link.** `dolton install
   https://github.com/<owner>/<name>` runs the application of a repository for the team,
   in a container on the computer that runs the workspace (it needs Docker). Each person
@@ -16,9 +27,38 @@
     that its recipe names). A browser cannot set these headers.
   - `dolton installed` lists the applications that run; `dolton remove <name>` takes one
     out (its data stay, unless `--data`).
-  - Not built yet: the same for a team on a server (the gateway must send the host of an
-    application to its team), a connection that changes its protocol (WebSocket), and
-    the keys of paid services from Dolton.
+- **The same for a team on a server.** An owner tells their agent "install <link> in
+  Dolton" (the tool `setup`), or pastes the link on the page Applications. The install
+  waits there: it says what will run and takes the keys, and an owner says yes. Then
+  each person of the team opens the application at `<name>.<the domain of the team>`
+  with the sign-in of Dolton, and the agents of each person have its tools.
+  - The server has a fifth container, the runner (`scripts/self-host.sh up` brings it to
+    a team that runs already). It is the one part that holds the socket of Docker. The
+    service of the team plans, and the runner starts.
+  - HTTPS: Caddy asks for a certificate for the name of the team and for each
+    application host, at the first request. Point `*.<the name>` to the server.
+- **One install path.** The command line, the page and an agent ask the workspace for an
+  install, and the workspace's runner starts the containers. On a person's computer the
+  runner is a part of the service. A start that fails says why, with the last lines of
+  the log of the application; when the coding agent wrote the recipe, it corrects the
+  recipe one time.
+- **Keys on the page.** The settings of an installed application hold its keys: an owner
+  sets one, the application starts again with it, and nobody reads it back.
+- **The HTTP API of an application, as tools.** An application with no MCP server and
+  an HTTP API gives three tools through Dolton: `get`, `send` and `delete`. Each is a
+  request of the agent's own person; an API that goes by one key of its own knows one
+  user, and Dolton says so. The levels, the rules, the yes before a delete and
+  the record hold for them as for each tool. The recipe says what the API is (`api`),
+  and Dolton tries it one time before it gives it to the agents.
+  - An API that needs a token of the application's own page: the recipe lists the token
+    as a key for the API, an owner makes it in the application and sets it on the Keys
+    page, and the agents get the API then. The token is no setting of the container.
+- **`scripts/ready-check.py`** tries the six steps of an install by link with real
+  containers: one person on a computer, a team of two people on a server, and a list of
+  repositories that the coding agent studies.
+  - Not built yet: a connection that changes its protocol (WebSocket) through the door,
+    the keys of paid services from Dolton, and two workspaces of one computer that
+    install the same application (the names of their containers are the same).
 
 ## 0.4.0
 

@@ -29,8 +29,7 @@ pub fn is_workspace(dir: &Path) -> bool {
 
 /// Make `dir` a workspace when it is not one: an empty `workspace.json`
 /// (named after the folder, with the person of this computer,
-/// `workspace::default_person`) and `brief.md` from its template. True when it
-/// was made now. A `workspace.json` of another program is refused, and
+/// `workspace::default_person`). True when it was made now. A `workspace.json` of another program is refused, and
 /// nothing is changed.
 pub fn ensure_workspace(dir: &Path) -> Result<bool> {
     let made = if dir.join(workspace::FILE).exists() {
@@ -55,7 +54,6 @@ pub fn ensure_workspace(dir: &Path) -> Result<bool> {
         ws.save()?;
         true
     };
-    crate::journal::ensure_brief(dir)?;
     Ok(made)
 }
 
@@ -366,11 +364,7 @@ mod tests {
         std::fs::write(d.join("workspace.json"), r#"{"name": "x", "tabs": []}"#).unwrap();
         assert!(is_workspace(d));
         let fresh = d.join("new folder");
-        assert!(
-            ensure_workspace(&fresh).unwrap()
-                && is_workspace(&fresh)
-                && fresh.join("brief.md").is_file()
-        );
+        assert!(ensure_workspace(&fresh).unwrap() && is_workspace(&fresh));
         assert_eq!(Workspace::load(&fresh).unwrap().name, "new folder");
         let person = Workspace::load(&fresh).unwrap().person;
         assert!(

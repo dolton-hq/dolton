@@ -21,7 +21,7 @@ fn team() -> (tempfile::TempDir, dolton_agent::http::Http) {
 #[test]
 fn two_people_with_the_same_program_show_as_that_program_with_the_person_beside_it() {
     let (_dir, h) = team();
-    let list = dolton_agent::talk::agents(&h).unwrap();
+    let list = dolton_agent::roster::agents(&h).unwrap();
     let eli = list
         .iter()
         .find(|a| a["name"] == "claude-code-eli")
@@ -30,7 +30,7 @@ fn two_people_with_the_same_program_show_as_that_program_with_the_person_beside_
         (eli["display"].clone(), eli["person_name"].clone()),
         (json!("Claude Code"), json!("Eli Novak"))
     );
-    let words = dolton_agent::talk::agents_words(&list, "claude-code", None);
+    let words = dolton_agent::roster::agents_words(&list, "claude-code");
     assert!(
         words.contains("claude-code-eli, the agent of Eli Novak"),
         "{words}"

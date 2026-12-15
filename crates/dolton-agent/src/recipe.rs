@@ -31,12 +31,52 @@ const STORE_AT: &str = "https://raw.githubusercontent.com/dolton-hq/dolton/main/
 const STORE_VAR: &str = "DOLTON_RECIPES";
 /// How long the first start of an application may take, when its recipe does not say.
 pub const START_SECONDS: u32 = 300;
+/// The least time that an application has for its first start, whatever its recipe says.
+const START_LEAST: u32 = 120;
 
 /// The store that this program holds: the recipes of its release.
-const HELD: &[(&str, &str)] = &[(
-    "every-app/open-seo",
-    include_str!("../../../recipes/every-app/open-seo.json"),
-)];
+const HELD: &[(&str, &str)] = &[
+    (
+        "every-app/open-seo",
+        include_str!("../../../recipes/every-app/open-seo.json"),
+    ),
+    (
+        "firecrawl/firecrawl",
+        include_str!("../../../recipes/firecrawl/firecrawl.json"),
+    ),
+    (
+        "langfuse/langfuse",
+        include_str!("../../../recipes/langfuse/langfuse.json"),
+    ),
+    (
+        "librechat-ai/librechat",
+        include_str!("../../../recipes/librechat-ai/librechat.json"),
+    ),
+    (
+        "miniflux/v2",
+        include_str!("../../../recipes/miniflux/v2.json"),
+    ),
+    (
+        "mintplex-labs/anything-llm",
+        include_str!("../../../recipes/mintplex-labs/anything-llm.json"),
+    ),
+    (
+        "open-webui/open-webui",
+        include_str!("../../../recipes/open-webui/open-webui.json"),
+    ),
+    (
+        "sissbruecker/linkding",
+        include_str!("../../../recipes/sissbruecker/linkding.json"),
+    ),
+    (
+        "siyuan-note/siyuan",
+        include_str!("../../../recipes/siyuan-note/siyuan.json"),
+    ),
+    (
+        "tiddlywiki/tiddlywiki5",
+        include_str!("../../../recipes/tiddlywiki/tiddlywiki5.json"),
+    ),
+];
 
 fn slash() -> String {
     "/".into()
@@ -57,6 +97,11 @@ pub struct Key {
     /// True: the application does not start without it.
     #[serde(default)]
     pub needed: bool,
+    /// True: the key is a token of the application's own API that a person makes in the
+    /// page of the application after its start. Dolton keeps it and sends it with the
+    /// requests of the agents (`{key:<name>}` in `api`); it is no setting of the container.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub api: bool,
 }
 
 /// How the image of the application is built from the repository.
@@ -68,6 +113,30 @@ pub struct Build {
     /// The folder of the build, as a path in the repository ("." is its top).
     #[serde(default)]
     pub context: String,
+    /// The text of the Dockerfile, when the repository has none: the agent that studied
+    /// the repository wrote it, and the recipe brings it to each machine that builds.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+}
+
+/// The HTTP API of the application, for the agents of the team (`crate::bridge`): the
+/// application has no MCP server, and its API answers behind Dolton.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Api {
+    /// What an agent that has never seen the API needs: where it is, its main paths with
+    /// their methods, the form of a body.
+    #[serde(default)]
+    pub about: String,
+    /// One path that answers a GET with data on a new install: Dolton tries it.
+    #[serde(rename = "try")]
+    pub try_path: String,
+    /// Headers that each request to the API needs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    /// The value of the `Authorization` header, when the API needs one: with
+    /// `{secret:<word>}` for a value that a setting gives the application at its start.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub auth: String,
 }
 
 /// A second container that the application needs (a database, a cache).
@@ -131,6 +200,9 @@ pub struct Recipe {
     /// The path of the application's own MCP server. Empty: it has none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tools: String,
+    /// Its HTTP API for the agents, when it has no MCP server of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<Api>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<With>,
 }
@@ -184,13 +256,7 @@ pub fn name_of(source: &str) -> String {
 
 /// True for a name of an application or of a second container.
 pub fn is_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 40
-        && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && !name.ends_with('-')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    dolton_core::is_app_name(name)
 }
 
 fn is_setting(name: &str) -> bool {
@@ -290,8 +356,10 @@ impl Recipe {
         if title.is_empty() || title.chars().count() > 60 || title.contains(['\n', '\r']) {
             bail!("the recipe needs a title of 60 characters at most");
         }
-        if self.about.chars().count() > 300 || self.licence.chars().count() > 60 {
-            bail!("the recipe says too much in `about` or `licence`");
+        if self.about.chars().count() > 300 || self.licence.chars().count() > 120 {
+            bail!(
+                "the recipe says too much: `about` has 300 characters at most, and `licence` 120"
+            );
         }
         match (&self.build, self.image.is_empty()) {
             (None, true) => bail!("the recipe names no image and no build"),
@@ -313,6 +381,9 @@ impl Recipe {
                         "the build needs its folder as a path in the repository, not {:?}",
                         b.context
                     );
+                }
+                if b.text.len() > 64 * 1024 {
+                    bail!("the Dockerfile of the recipe is longer than 64 KB");
                 }
             }
         }
@@ -369,15 +440,62 @@ impl Recipe {
         if !(self.tools.is_empty() || is_web_path(&self.tools)) {
             bail!("{:?} is no path of an MCP server", self.tools);
         }
+        if let Some(api) = &self.api {
+            if !self.tools.is_empty() {
+                bail!("the recipe names an MCP server (`tools`) and an HTTP API (`api`): one only");
+            }
+            if !is_web_path(&api.try_path) {
+                bail!("`api.try` is one path of the API that answers a GET, such as /api/items, not {:?}", api.try_path);
+            }
+            if api.about.chars().count() > 2500 {
+                bail!("`api.about` is longer than 2500 characters");
+            }
+            if api.headers.len() > 10
+                || api.headers.iter().any(|(k, v)| {
+                    !is_header(k)
+                        || v.len() > 500
+                        || v.contains(['\n', '\r'])
+                        || k.to_ascii_lowercase().starts_with("x-forwarded-")
+                        || k.eq_ignore_ascii_case("host")
+                        || k.eq_ignore_ascii_case(&self.person_header)
+                })
+            {
+                bail!("`api.headers` holds at most 10 headers of one line each, and none that says who asks");
+            }
+            if api.auth.len() > 500 || api.auth.contains(['\n', '\r']) {
+                bail!("`api.auth` is the value of one Authorization header");
+            }
+            // a key that the API names is a key of the recipe, for the API
+            let named = |text: &str| -> Vec<String> {
+                text.split("{key:")
+                    .skip(1)
+                    .filter_map(|t| t.split_once('}').map(|(n, _)| n.to_string()))
+                    .collect()
+            };
+            for n in api
+                .headers
+                .values()
+                .flat_map(|v| named(v))
+                .chain(named(&api.auth))
+            {
+                if !self.keys.iter().any(|k| k.name == n && k.api) {
+                    bail!("`api` names the key {n:?}: list it in `keys` with \"api\": true");
+                }
+            }
+        }
         if self.command.len() > 30 || self.command.iter().any(|w| w.len() > 500) {
             bail!("the start command of the recipe is too long");
         }
-        if self.with.len() > 6 {
-            bail!("the recipe names more than 6 other containers");
+        // (an application such as Dify needs about ten: a database, a cache, a vector
+        // store, a worker, a sandbox)
+        if self.with.len() > 14 {
+            bail!("the recipe names more than 14 other containers");
         }
         let mut names = std::collections::BTreeSet::new();
         for w in &self.with {
-            if !is_name(&w.name) || !names.insert(&w.name) {
+            // (the name of a service in a Compose file: an application calls its other
+            // containers by these names, and many have a `_`)
+            if !dolton_core::is_service_name(&w.name) || !names.insert(&w.name) {
                 bail!(
                     "{:?} is no name of a container, or the recipe has it two times",
                     w.name
@@ -401,10 +519,11 @@ impl Recipe {
 
     /// How long the application has for its first start.
     pub fn start(&self) -> u32 {
+        // a recipe that gives too little time does not make a good application fail
         if self.start_seconds == 0 {
             START_SECONDS
         } else {
-            self.start_seconds
+            self.start_seconds.max(START_LEAST)
         }
     }
 }
@@ -544,6 +663,7 @@ mod tests {
                 r.build = Some(Build {
                     dockerfile: "Dockerfile".into(),
                     context: ".".into(),
+                    ..Default::default()
                 })
             },
             "one only",
@@ -593,11 +713,13 @@ mod tests {
         r.build = Some(Build {
             dockerfile: "../Dockerfile".into(),
             context: ".".into(),
+            ..Default::default()
         });
         assert!(r.check().is_err());
         r.build = Some(Build {
             dockerfile: "deploy/Dockerfile".into(),
             context: ".".into(),
+            ..Default::default()
         });
         r.check().unwrap();
         // a second container

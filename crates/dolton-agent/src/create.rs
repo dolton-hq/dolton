@@ -153,7 +153,7 @@ pub fn install(
     // and records) lives in the workspace itself, as before
     if !local.is_dir() {
         if let Some(repo) = crate::recipe::source_of(&source) {
-            if crate::recipe::held(&repo).is_some() || !crate::install::is_own_form(&repo) {
+            if crate::recipe::held(&repo).is_some() || !crate::install::is_own_form(&source) {
                 return crate::install::by_link(&repo, title, &dir, &url, yes);
             }
         }
@@ -247,8 +247,8 @@ pub fn apps(folder: Option<PathBuf>) -> Result<()> {
 
 /// `dolton remove <name>`: an installed application leaves the workspace.
 pub fn remove(name: &str, folder: Option<PathBuf>, data: bool) -> Result<()> {
-    let (dir, url) = workspace(folder)?;
-    crate::install::remove(name, &dir, &url, data)
+    let (_, url) = workspace(folder)?;
+    crate::install::remove(name, &url, data)
 }
 
 fn copy(from: &Path, to: &Path, n: &mut usize) -> Result<()> {

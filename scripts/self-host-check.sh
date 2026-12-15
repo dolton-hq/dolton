@@ -102,14 +102,17 @@ session=$(tr -d '\r' < "$work/head" | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: //p' |
 [ -n "$session" ] || fail "no session for the agent"
 call '{"jsonrpc":"2.0","method":"notifications/initialized"}' -H "Mcp-Session-Id: $session" >/dev/null
 call '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' -H "Mcp-Session-Id: $session" > "$work/tools"
-for tool in agents message wait_for_work files app; do
+for tool in agents setup app; do
   grep -q "\"name\":\"$tool\"" "$work/tools" || fail "the agent has no tool $tool: $(head -c 300 "$work/tools")"
 done
-# the agent writes a file of the team and reads it back: the drive works on the server
-call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"files","arguments":{"command":"write","path":"/drive/team/hello.md","text":"The self-host check wrote this."}}}' -H "Mcp-Session-Id: $session" > "$work/write"
-grep -q 'version 1' "$work/write" || fail "the agent could not write a file: $(head -c 300 "$work/write")"
-call '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"files","arguments":{"command":"read","path":"/drive/team/hello.md"}}}' -H "Mcp-Session-Id: $session" > "$work/read"
-grep -q 'The self-host check wrote this' "$work/read" || fail "the agent could not read its file: $(head -c 300 "$work/read")"
+# the agent makes an application, writes a record of it and reads it back: the store works on the server
+call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"setup","arguments":{"make":"Hello"}}}' -H "Mcp-Session-Id: $session" > "$work/make"
+grep -q 'Hello' "$work/make" || fail "the agent could not make an application: $(head -c 300 "$work/make")"
+call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"app","arguments":{"tab":"Hello","tool":"put_record","why":"the self-host check","arguments":{"collection":"items","key":"hello","value":{"text":"The self-host check wrote this."}}}}}' -H "Mcp-Session-Id: $session" > "$work/write"
+grep -q 'is set' "$work/write" || fail "the agent could not write a record: $(head -c 300 "$work/write")"
+read_rec='{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"app","arguments":{"tab":"Hello","tool":"records","why":"the self-host check","arguments":{"collection":"items"}}}}'
+call "$read_rec" -H "Mcp-Session-Id: $session" > "$work/read"
+grep -q 'The self-host check wrote this' "$work/read" || fail "the agent could not read its record: $(head -c 300 "$work/read")"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer dolton_wrong' -H 'content-type: application/json' -d '{}' "$url/mcp")" = 401 ] \
   || fail "a wrong key was not refused"
 
@@ -131,8 +134,8 @@ host up --port "$port" > "$work/up2.txt" 2>&1 || { tail -40 "$work/up2.txt" >&2;
 curl -s -b "$work/ana" "$url/_frame/agents" | grep -q '"name":"codex"' || fail "the agent is gone after a stop and a start"
 call '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"self-host-check","version":"1"}}}' -D "$work/head2" > /dev/null
 session=$(tr -d '\r' < "$work/head2" | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: //p' | head -1)
-call '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"files","arguments":{"command":"read","path":"/drive/team/hello.md"}}}' -H "Mcp-Session-Id: $session" > "$work/read2"
-grep -q 'The self-host check wrote this' "$work/read2" || fail "the file is gone after a stop and a start: $(head -c 300 "$work/read2")"
+call "$read_rec" -H "Mcp-Session-Id: $session" > "$work/read2"
+grep -q 'The self-host check wrote this' "$work/read2" || fail "the record is gone after a stop and a start: $(head -c 300 "$work/read2")"
 if [ "${DOLTON_CHECK_UPGRADE:-0}" = 1 ]; then
   page "$url/" --plain --has "one-time link"
   page "$url/home" --enter "$(host link ana)" --has "Northwind Studio" --has "Ana Reyes" --has "codex"
@@ -146,11 +149,11 @@ host down >/dev/null 2>&1
 for v in team_data frame_data; do
   docker run --rm -v "${vol}_$v":/data -v "$copy":/out debian:trixie-slim tar czf /out/$v.tgz -C /data . >/dev/null 2>"$work/copy.err" || fail "no copy of $v: $(tail -1 "$work/copy.err")"
 done
-# the data is lost: the file of the agent is gone
+# the data is lost: the record of the agent is gone
 host up --port "$port" >/dev/null 2>&1
 call '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"self-host-check","version":"1"}}}' -D "$work/head3" > /dev/null
 session=$(tr -d '\r' < "$work/head3" | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: //p' | head -1)
-call '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"files","arguments":{"command":"delete","path":"/drive/team/hello.md"}}}' -H "Mcp-Session-Id: $session" > "$work/del"
+call '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"app","arguments":{"tab":"Hello","tool":"remove_record","why":"the self-host check","person_said_yes":true,"arguments":{"collection":"items","key":"hello"}}}}' -H "Mcp-Session-Id: $session" > "$work/del"
 host down >/dev/null 2>&1
 for v in team_data frame_data; do
   docker run --rm -v "${vol}_$v":/data -v "$copy":/out debian:trixie-slim sh -c "rm -rf /data/* && tar xzf /out/$v.tgz -C /data" >/dev/null 2>"$work/copy.err" || fail "the copy of $v did not go back: $(tail -1 "$work/copy.err")"
@@ -159,8 +162,8 @@ host up --port "$port" > "$work/up4.txt" 2>&1 || { tail -40 "$work/up4.txt" >&2;
 call '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"self-host-check","version":"1"}}}' -D "$work/head4" > /dev/null
 session=$(tr -d '\r' < "$work/head4" | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: //p' | head -1)
 [ -n "$session" ] || fail "the key of the agent does not work after the copy went back"
-call '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"files","arguments":{"command":"read","path":"/drive/team/hello.md"}}}' -H "Mcp-Session-Id: $session" > "$work/read3"
-grep -q 'The self-host check wrote this' "$work/read3" || fail "the file is not back after the copy went back: $(head -c 300 "$work/read3")"
+call "$read_rec" -H "Mcp-Session-Id: $session" > "$work/read3"
+grep -q 'The self-host check wrote this' "$work/read3" || fail "the record is not back after the copy went back: $(head -c 300 "$work/read3")"
 
 echo "6. HTTPS with --domain (the name localhost, and a certificate of Caddy's own)"
 export DOLTON_HTTPS_BIND=127.0.0.1 DOLTON_HTTP_PORT=$((port + 1)) DOLTON_HTTPS_PORT=$((port + 2))

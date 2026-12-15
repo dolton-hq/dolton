@@ -1,0 +1,45 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/open-webui/open-webui",
+  "title": "Open WebUI",
+  "about": "A self-hosted chat interface for large language models (Ollama and OpenAI-compatible APIs) with RAG, tools and multi-user workspaces.",
+  "licence": "Open WebUI License (BSD-3-Clause with branding terms)",
+  "image": "ghcr.io/open-webui/open-webui:main",
+  "port": 8080,
+  "data": [
+    "/app/backend/data"
+  ],
+  "settings": {
+    "CORS_ALLOW_ORIGIN": "{address}",
+    "DEFAULT_USER_ROLE": "user",
+    "ENABLE_API_KEYS": "true",
+    "HOST": "0.0.0.0",
+    "PORT": "8080",
+    "WEBUI_AUTH_TRUSTED_EMAIL_HEADER": "X-Forwarded-Email",
+    "WEBUI_AUTH_TRUSTED_NAME_HEADER": "X-Forwarded-User",
+    "WEBUI_SECRET_KEY": "{secret:webui}",
+    "WEBUI_URL": "{address}"
+  },
+  "keys": [
+    {
+      "name": "OPENAI_API_KEY",
+      "what": "Key for OpenAI or an OpenAI-compatible model provider (set OPENAI_API_BASE_URL for others); get it from the provider's dashboard, e.g. platform.openai.com.",
+      "needed": false
+    },
+    {
+      "name": "OPEN_WEBUI_API_KEY",
+      "what": "Personal API key that a person makes in Open WebUI under Settings > Account > API Keys.",
+      "needed": false,
+      "api": true
+    }
+  ],
+  "health": "/health",
+  "start_seconds": 180,
+  "people": "header",
+  "person_header": "X-Forwarded-Email",
+  "api": {
+    "about": "Open WebUI REST API under /api. Send Authorization: Bearer <API key>. Main paths: GET /api/models (list available models); POST /api/chat/completions (OpenAI-compatible chat; body {\"model\": \"<id>\", \"messages\": [{\"role\": \"user\", \"content\": \"...\"}], \"stream\": false}); GET /api/v1/chats/ (list the user's chats); GET /api/v1/chats/{id}; POST /api/v1/files/ (multipart upload, field 'file') for RAG; GET /api/v1/knowledge/ and POST /api/v1/knowledge/{id}/file/add (body {\"file_id\": \"...\"}) to manage knowledge bases; Ollama passthrough at /ollama/api/*. Full OpenAPI docs at /docs only when ENV=dev. Writes need the same bearer key; the user must have the right role/permissions.",
+    "try": "/api/models",
+    "auth": "Bearer {key:OPEN_WEBUI_API_KEY}"
+  }
+}
