@@ -1,0 +1,32 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/every-app/open-seo",
+  "title": "OpenSEO",
+  "about": "Keyword research, site audits, rank tracking and backlinks.",
+  "licence": "MIT",
+  "image": "ghcr.io/every-app/open-seo:latest",
+  "port": 3001,
+  "data": ["/app/.wrangler"],
+  "settings": {
+    "AUTH_MODE": "local_noauth",
+    "PORT": "3001",
+    "CLOUDFLARE_INCLUDE_PROCESS_ENV": "true",
+    "ALLOWED_HOST": "{host}"
+  },
+  "keys": [
+    {
+      "name": "DATAFORSEO_API_KEY",
+      "what": "The key of DataForSEO, which sells the SEO data. Without it the application opens and its data tools answer with an error.",
+      "needed": false
+    },
+    {
+      "name": "OPENROUTER_API_KEY",
+      "what": "The key of OpenRouter, for the AI features of the application.",
+      "needed": false
+    }
+  ],
+  "health": "/",
+  "start_seconds": 420,
+  "people": "one",
+  "tools": "/mcp"
+}

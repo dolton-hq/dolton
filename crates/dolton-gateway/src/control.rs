@@ -42,9 +42,6 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The path prefix of the gateway's own routes.
-pub const PREFIX: &str = "/_frame";
-
 pub fn routes() -> Router<Arc<Gateway>> {
     Router::new()
         .route("/", get(home))

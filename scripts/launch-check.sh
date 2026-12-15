@@ -167,30 +167,15 @@ part_one() {
   says "a first agent joins and is told who it is" "You are the agent alpha" "$work/a.txt"
   d beta --url "$addr/mcp?agent=beta" --agent beta start > "$work/b.txt" 2>&1
   says "a second agent joins" "You are the agent beta" "$work/b.txt"
-  d alpha files write /drive/team/plan.md text="The plan of alpha." > "$work/w1.txt" 2>&1
-  says "the first agent writes a file" "version 1" "$work/w1.txt"
-  d beta files read /drive/team/plan.md > "$work/r1.txt" 2>&1
-  says "the second agent reads the file of the first" "The plan of alpha." "$work/r1.txt"
-  d beta files write /drive/team/plan.md text="The plan, with the fault that beta found." if_version=1 > "$work/w2.txt" 2>&1
-  says "the second agent changes it, with the version that it read" "version 2" "$work/w2.txt"
-  d alpha files write /drive/team/plan.md text="alpha did not read the change" if_version=1 > "$work/w3.txt" 2>&1
-  says "a write over the change of another writer is refused" "Nothing was written" "$work/w3.txt"
-  d alpha files history /drive/team/plan.md > "$work/h.txt" 2>&1
-  says "the history names the writer of each version" "version 2: written by beta" "$work/h.txt"
-  says "the files of the team are plain files in the folder" "the fault that beta found" "$folder/drive/plan.md"
-  d beta send alpha text="I changed the plan: read version 2." > "$work/s.txt" 2>&1
-  says "the second agent sends a message to the first" "Sent to alpha" "$work/s.txt"
-  d alpha listen --once > "$work/l.txt" 2>&1
-  says "the first agent gets the message, with its true writer" "from beta" "$work/l.txt"
-  says "the message has its words" "read version 2" "$work/l.txt"
-  ls "$folder/inbox/alpha/"*.md >/dev/null 2>&1 && ok "the message is a plain file in the folder" || not "the message is no file in $folder/inbox/alpha"
-  d alpha log > "$work/log.txt" 2>&1
-  says "the record shows what each agent did" "beta in Drive: wrote version 2" "$work/log.txt"
+  d alpha tools > "$work/tools.txt" 2>&1
+  [ "$(awk '{print $1}' "$work/tools.txt" | tr '\n' ' ')" = "agents setup app " ] && ok "an agent has three tools: agents, setup and app" || not "the tools of an agent are not agents, setup and app: $(head -c 200 "$work/tools.txt")"
+  d alpha files list > "$work/gone.txt" 2>&1
+  says "a tool for files is gone, and the answer names the tools that there are" "files is no tool of this workspace" "$work/gone.txt"
   d alpha agents > "$work/ag.txt" 2>&1
   says "an agent sees the other agents" "beta" "$work/ag.txt"
 
   if command -v node >/dev/null 2>&1; then
-    node "$here/scripts/page-check.mjs" "$addr/home" --has "alpha" --has "plan.md" > "$work/page.txt" 2>&1; c=$?
+    node "$here/scripts/page-check.mjs" "$addr/home#agents" --has "alpha" --has "beta" > "$work/page.txt" 2>&1; c=$?
     case $c in
       0) ok "$(sed 's/^ok  *//' "$work/page.txt" | tail -1)" ;;
       3) skip "the page in a browser: $(tail -1 "$work/page.txt")" ;;
@@ -211,6 +196,10 @@ part_one() {
   [ "$(status "${page}kit/kit.js")" = 200 ] && ok "the workspace serves the kit to the page" || not "the workspace does not serve the kit to the page"
   d alpha call app '{"tab":"Deals","tool":"put_record","why":"a record for the check","arguments":{"collection":"deals","key":"d1","value":{"name":"Harbor Clinic","stage":"Lead","owner":"alpha","value":18000}}}' > "$work/rec.txt" 2>&1
   says "an agent writes a record of the application" "is set" "$work/rec.txt"
+  d beta call app '{"tab":"Deals","tool":"records","why":"a read for the check","arguments":{"collection":"deals"}}' > "$work/rec2.txt" 2>&1
+  says "a second agent reads the record of the first, through Dolton" "Harbor Clinic" "$work/rec2.txt"
+  d beta log > "$work/log.txt" 2>&1
+  says "the record shows what each agent did" "put_record" "$work/log.txt"
   if command -v node >/dev/null 2>&1; then
     node "$here/scripts/page-check.mjs" "$page" --plain --has "Harbor Clinic" --has "Lead" > "$work/app-page.txt" 2>&1; c=$?
     case $c in
@@ -224,8 +213,8 @@ part_one() {
   [ "$(status -m 3 "$addr/home")" = 000 ] && ok "dolton stop stops the workspace" || not "the workspace still answers after dolton stop"
   HOME="$home" "$bin" open "$folder" > "$work/open2.txt" 2>&1
   says "a second start has the same address" "$addr" "$work/open2.txt"
-  d alpha files read /drive/team/plan.md > "$work/r2.txt" 2>&1
-  says "the file is there after a stop and a start" "the fault that beta found" "$work/r2.txt"
+  d alpha call app '{"tab":"Deals","tool":"records","why":"a read after the start","arguments":{"collection":"deals"}}' > "$work/r2.txt" 2>&1
+  says "the record is there after a stop and a start" "Harbor Clinic" "$work/r2.txt"
   HOME="$home" "$bin" stop "$folder" >/dev/null 2>&1; stop_one=""
 
   # a later version: the program asks GitHub which release is the latest
@@ -233,19 +222,19 @@ part_one() {
   says "dolton update finds no release that is newer than this program" "is the newest version" "$work/up.txt"
   if [ "$release" = 1 ]; then
     # the release before the latest one takes the latest one, as the agent of a person does
-    # it: the program is new, the workspace starts again, and its file is there
+    # it: the program is new, the workspace starts again, and its application is there
     prev=$(api "repos/$repo/releases?per_page=5" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | sed -n 2p)
     old="$work/old"; mkdir -p "$old"; ob="$old/.local/bin/dolton"
     if [ -n "$prev" ] && (cd "$work" && HOME="$old" DOLTON_VERSION="$prev" sh "$here/install.sh") > "$work/old-install.txt" 2>&1 && "$ob" --help 2>/dev/null | grep -q "dolton update"; then
       HOME="$old" "$ob" open "$old/team" > "$work/old-open.txt" 2>&1
       oaddr=$(grep -o 'http://127.0.0.1:[0-9]*' "$work/old-open.txt" | head -1)
       stop_one="HOME='$old' '$ob' stop '$old/team'"
-      HOME="$old" "$ob" --url "$oaddr/mcp?agent=alpha" --agent alpha files write /drive/team/kept.md text="Written before the update." > "$work/old-w.txt" 2>&1
+      (cd "$work" && HOME="$old" "$ob" create "Kept" --workspace "$old/team") > "$work/old-w.txt" 2>&1
       HOME="$old" "$ob" update "$old/team" > "$work/old-up.txt" 2>&1
       "$ob" --version > "$work/old-v.txt" 2>&1
       says "dolton update takes the release $prev to $want" "$want" "$work/old-v.txt"
-      HOME="$old" "$ob" --url "$oaddr/mcp?agent=alpha" --agent alpha files read /drive/team/kept.md > "$work/old-r.txt" 2>&1
-      says "after the update the workspace runs at the same address, with its file" "Written before the update." "$work/old-r.txt"
+      curl -s "$oaddr/api/applications" > "$work/old-r.txt" 2>&1
+      says "after the update the workspace runs at the same address, with its application" '"title":"Kept"' "$work/old-r.txt"
       HOME="$old" "$ob" stop "$old/team" >/dev/null 2>&1; stop_one=""
     else
       # (a fact of that release, and no finding: the command came with 0.2.3)

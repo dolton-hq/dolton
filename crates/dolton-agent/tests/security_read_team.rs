@@ -16,7 +16,6 @@ async fn a_person_of_a_hosted_team_does_not_speak_as_an_agent() {
     hosted::set(hosted::Hosted {
         team: "acme".into(),
         url: "https://acme.dolton.test".into(),
-        work: None,
     });
     let tmp = tempfile::tempdir().unwrap();
     let ws = tmp.path().to_path_buf();

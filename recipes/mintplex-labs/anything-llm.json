@@ -1,0 +1,43 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/mintplex-labs/anything-llm",
+  "title": "AnythingLLM",
+  "about": "An all-in-one AI application to chat with your documents, run AI agents and use any LLM, with built-in RAG and a vector database.",
+  "licence": "MIT",
+  "image": "mintplexlabs/anythingllm:latest",
+  "port": 3001,
+  "data": [
+    "/app/server/storage",
+    "/app/collector/hotdir",
+    "/app/collector/outputs"
+  ],
+  "settings": {
+    "DISABLE_TELEMETRY": "true",
+    "JWT_SECRET": "{secret:jwt}",
+    "SERVER_PORT": "3001",
+    "SIG_KEY": "{secret:sig_key}",
+    "SIG_SALT": "{secret:sig_salt}",
+    "STORAGE_DIR": "/app/server/storage"
+  },
+  "keys": [
+    {
+      "name": "OPEN_AI_KEY",
+      "what": "Optional key for OpenAI models (or choose another LLM provider, or the built-in local model, in the settings page); get it at platform.openai.com.",
+      "needed": false
+    },
+    {
+      "name": "ANYTHINGLLM_API_KEY",
+      "what": "Developer API key for agents; an owner makes it in AnythingLLM under Settings > Tools > Developer API > Generate New API Key.",
+      "needed": false,
+      "api": true
+    }
+  ],
+  "health": "/api/ping",
+  "start_seconds": 120,
+  "people": "one",
+  "api": {
+    "about": "REST API under /api/v1 (OpenAPI docs at /api/docs). Every request needs 'Authorization: Bearer <API key>'. Main paths: GET /api/v1/auth (check key); GET /api/v1/workspaces (list); POST /api/v1/workspace/new {\"name\":\"...\"}; GET /api/v1/workspace/{slug}; POST /api/v1/workspace/{slug}/chat {\"message\":\"...\",\"mode\":\"chat\"|\"query\",\"sessionId\":\"optional\"} returns textResponse and sources; GET /api/v1/workspace/{slug}/chats; POST /api/v1/workspace/{slug}/update-embeddings {\"adds\":[\"custom-documents/file.json\"],\"deletes\":[]}; GET /api/v1/documents (list uploaded docs); POST /api/v1/document/upload (multipart 'file'); POST /api/v1/document/raw-text {\"textContent\":\"...\",\"metadata\":{\"title\":\"...\"}}; POST /api/v1/document/upload-link {\"link\":\"https://...\"}. OpenAI-compatible: GET /api/v1/openai/models, POST /api/v1/openai/chat/completions with model = workspace slug. Bodies are JSON.",
+    "try": "/api/v1/workspaces",
+    "auth": "Bearer {key:ANYTHINGLLM_API_KEY}"
+  }
+}

@@ -85,28 +85,6 @@ pub fn words(dir: &Path) -> Option<String> {
     })
 }
 
-/// The page of what the team learned about its work, in the notes of the team.
-pub const LEARNINGS: &str = "learnings.md";
-/// The line of the start text that says how the page is kept.
-pub const LEARN_LINE: &str = "One page of the team's notes is given to each agent of the team at its start: /drive/notes/learnings.md (the page is not there until its first line: make it with that line). When the person corrects your work, or you find a fact of the work the hard way (the right tool, the right input, a check that was missing), add one line for it to that page and not to a page of its own: one line, about the work, with the date.";
-
-/// What the team learned about its work, for the start text of each agent: the lines
-/// of the page that are items of a list.
-pub fn start_learnings(dir: &Path) -> Option<String> {
-    let page = std::fs::read_to_string(dir.join(crate::memory::MEMORY_DIR).join(LEARNINGS))
-        .unwrap_or_default();
-    let lines: Vec<&str> = page
-        .lines()
-        .filter(|l| l.trim_start().starts_with(['-', '*']))
-        .collect();
-    (!lines.is_empty()).then(|| {
-        format!(
-            "What the team learned about its work (each agent follows it):\n{}",
-            crate::journal::cut(&lines.join("\n"), 1500)
-        )
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

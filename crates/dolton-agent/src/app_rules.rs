@@ -548,8 +548,6 @@ fn held(h: &Http, tab: &Tab, agent: &str, tool: &str, args: &Value, said: &str) 
         false,
         &tab.id,
     );
-    let words = format!("{agent} wants to call {tool} in \"{}\" with {}{}. A rule of the application makes this call wait for your yes ({id}): the page of the application, under Applications.", tab.title, crate::journal::cut(&args.to_string(), 300), if said.is_empty() { String::new() } else { format!(", for: {}", crate::journal::cut(said, 200)) });
-    crate::talk::tell_person(h, agent, &words);
     // No part of the page waits for the person: the agent that made the call tells its own
     // person, in its own program. The yes itself stays a click of the person on the page of
     // the application: no agent gives it.
@@ -612,25 +610,6 @@ pub fn decide(h: &Http, id: &str, yes: bool, by: &str, why: &str) -> Result<Held
         true,
         &done.tab,
     );
-    let text = if yes {
-        format!("{by} said yes to your call of {} in \"{}\" ({id}). Make the same call again now, with the same arguments: it runs one time.", done.tool, done.title)
-    } else {
-        format!(
-            "{by} said no to your call of {} in \"{}\" ({id}){}. Do not make it again.",
-            done.tool,
-            done.title,
-            if why.is_empty() {
-                String::new()
-            } else {
-                format!(": {why}")
-            }
-        )
-    };
-    let _ = h
-        .inbox
-        .asks
-        .open("Dolton", &text, &done.agent, &json!({"text": text}));
-    h.inbox.refresh();
     Ok(done)
 }
 

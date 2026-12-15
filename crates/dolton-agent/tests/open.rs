@@ -62,7 +62,7 @@ fn open_makes_a_team_starts_its_service_and_finds_it_again() {
         out.contains("Dolton: a new team \"Acme pitch\"") && out.contains("(started its service)"),
         "{out}"
     );
-    assert!(dolton_agent::open::is_workspace(&team) && team.join("brief.md").is_file());
+    assert!(dolton_agent::open::is_workspace(&team));
     // the service makes the copy of the day at its start: outside the folder of the team,
     // where a program keeps its own data
     let copies = dolton_agent::copies::store_in(
@@ -127,7 +127,7 @@ fn open_makes_a_team_starts_its_service_and_finds_it_again() {
     let hello: Value = hello.into_json().unwrap();
     assert!(
         hello["result"]["instructions"].as_str().is_some_and(|i| i
-            .contains("Dolton is the workspace of the agents of Acme pitch")
+            .contains("Dolton is the gateway of Acme pitch to its applications")
             && i.contains("You are the agent codex")),
         "{hello}"
     );
@@ -143,17 +143,7 @@ fn open_makes_a_team_starts_its_service_and_finds_it_again() {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert_eq!(
-        names,
-        [
-            "agents",
-            "setup",
-            "app",
-            "message",
-            "wait_for_work",
-            "files"
-        ]
-    );
+    assert_eq!(names, ["agents", "setup", "app"]);
 
     // the same folder again: the service that runs
     let out = run(dolton(&home).arg("open").arg(&team));

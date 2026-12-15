@@ -37,8 +37,6 @@ futures-core = "0.3"
 ring = "0.17"
 # the addresses of a product's sign-in (`signin`)
 url = "2"
-pdf-extract = "0.12"
-zip = { version = "9", default-features = false, features = ["deflate"] }
 # the kept versions of the drive are packed (`kept.rs`)
 flate2 = "1"
 

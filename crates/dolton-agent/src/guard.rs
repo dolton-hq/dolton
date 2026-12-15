@@ -85,21 +85,10 @@ pub fn for_agents(method: &axum::http::Method, path: &str) -> bool {
     match path {
         // the page itself holds no data of the team; its requests carry the person's key
         "/admin" | "/home" => get,
-        "/api/workspace" | "/api/inbox" | "/api/talk/agents" | "/api/record" => get,
+        "/api/workspace" | "/api/talk/agents" | "/api/record" => get,
         // the public page for a new agent, and its version
         "/prompt" | "/prompt.md" | "/prompt/version" | "/guide" | "/guide.md" => get,
-        // a message to another agent, and the conversation with one
-        "/api/talk/messages" => get || post,
-        "/api/sessions"
-        | "/api/inbox/wait"
-        | "/api/inbox/news"
-        | "/api/inbox/release"
-        | "/api/connector/call"
-        | "/api/agents"
-        | "/api/talk/card"
-        | "/api/talk/say"
-        | "/api/drive"
-        | "/api/setup" => post,
+        "/api/sessions" | "/api/connector/call" | "/api/agents" | "/api/setup" => post,
         _ => {
             delete
                 && path
@@ -289,9 +278,8 @@ mod tests {
             (M::GET, "/api/workspace"),
             (M::POST, "/api/sessions"),
             (M::DELETE, "/api/sessions/s-1"),
-            (M::GET, "/api/inbox"),
-            (M::POST, "/api/inbox/wait"),
-            (M::POST, "/api/talk/say"),
+            (M::POST, "/api/connector/call"),
+            (M::POST, "/api/setup"),
             (M::POST, "/api/agents"),
         ] {
             assert!(for_agents(&m, p), "{m} {p}");
@@ -303,7 +291,9 @@ mod tests {
             (M::POST, "/api/workspace"),
             (M::DELETE, "/api/agents/codex"),
             (M::POST, "/api/applications/t1/allow"),
-            (M::GET, "/api/talk/conversations"),
+            (M::POST, "/api/drive"),
+            (M::POST, "/api/inbox/wait"),
+            (M::POST, "/api/talk/messages"),
             (M::DELETE, "/api/sessions/a/b"),
             (M::DELETE, "/api/sessions/"),
             (M::POST, "/api/connectors/t1/signin"),

@@ -38,10 +38,6 @@ pub struct Agent {
         skip_serializing_if = "Option::is_none"
     )]
     pub display_name: Option<String>,
-    /// How the agent is woken when a message comes into its inbox and no session
-    /// of it waits: a webhook or a command (`crate::inbox`). None: never.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wake: Option<crate::inbox::Wake>,
     /// The agent program of the session, in the words of its MCP clientInfo
     /// ("Claude Code").
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,7 +75,6 @@ impl Agent {
             name: name.into(),
             role: role.into(),
             display_name: None,
-            wake: None,
             program: None,
             person: None,
             person_name: None,
@@ -174,9 +169,35 @@ pub struct Tab {
     /// there, and uses it only after a person confirms it. Empty: none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mcp_named: String,
+    /// An application that Dolton installed from a repository and runs in a container
+    /// (`crate::recipe`). None: it is no installed application.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<Installed>,
     /// What the file holds for the tab beyond these fields: kept as it is, and not read.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, Value>,
+}
+
+/// What the workspace keeps of an application that Dolton installed from a repository.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Installed {
+    /// Its name in its address for people and in Docker: small letters, digits and `-`.
+    pub name: String,
+    /// The repository that it comes from: `github.com/<owner>/<name>`.
+    pub source: String,
+    /// Where its container answers. Only Dolton sends requests there.
+    pub address: String,
+    /// How it knows a person: `one`, `header` or `own` (`crate::recipe::Recipe::people`).
+    #[serde(default)]
+    pub people: String,
+    /// With `header`: the header in which Dolton gives it the person.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub person_header: String,
+    /// The person who installed it, and when (seconds since 1970).
+    #[serde(default)]
+    pub by: String,
+    #[serde(default)]
+    pub at: u64,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -251,10 +272,6 @@ pub struct Workspace {
     /// when it is not the default.
     #[serde(default, skip_serializing_if = "TrashSettings::is_default")]
     pub trash: TrashSettings,
-    /// How long the messages between agents are kept. Written to the file only when it
-    /// is not the default.
-    #[serde(default, skip_serializing_if = "MessagesSettings::is_default")]
-    pub messages: MessagesSettings,
     /// If the service looks for a new version of Dolton. Written to the file only when
     /// it is not the default.
     #[serde(default, skip_serializing_if = "UpdateSettings::is_default")]
@@ -314,35 +331,6 @@ impl Default for UpdateSettings {
 impl UpdateSettings {
     pub fn is_default(&self) -> bool {
         *self == UpdateSettings::default()
-    }
-}
-
-/// The messages between agents: `{"days": 30}`.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-pub struct MessagesSettings {
-    /// Days that the text of a message is kept after it was sent. 0: for ever.
-    #[serde(default = "default_message_days")]
-    pub days: u64,
-}
-
-/// The most days that the setting takes (ten years).
-pub const MESSAGE_DAYS_MOST: u64 = 3650;
-
-fn default_message_days() -> u64 {
-    30
-}
-
-impl Default for MessagesSettings {
-    fn default() -> MessagesSettings {
-        MessagesSettings {
-            days: default_message_days(),
-        }
-    }
-}
-
-impl MessagesSettings {
-    pub fn is_default(&self) -> bool {
-        *self == MessagesSettings::default()
     }
 }
 

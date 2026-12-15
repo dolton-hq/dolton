@@ -21,8 +21,21 @@ extern "C" fn on_signal(_: libc::c_int) {
 /// The first words of the commands that run a workspace. Each other word is a command
 /// of an agent (`src/bin/dolton.rs`).
 pub const SERVICE: &[&str] = &[
-    "run", "open", "stop", "update", "create", "install", "export", "team", "check", "onboard",
-    "copies", "restore", "pass",
+    "run",
+    "open",
+    "stop",
+    "update",
+    "create",
+    "install",
+    "installed",
+    "remove",
+    "export",
+    "team",
+    "check",
+    "onboard",
+    "copies",
+    "restore",
+    "pass",
 ];
 
 #[derive(Parser)]
@@ -85,10 +98,6 @@ enum Cmd {
         /// The port of the service on the machine's loopback, for its own sessions
         #[arg(long = "local-port", default_value_t = 7790)]
         local_port: u16,
-        /// The gateway's address as this machine reaches it, for the reports
-        /// of work that let the gateway wake an agent (with DOLTON_WORK_SECRET)
-        #[arg(long = "gateway-url", env = "DOLTON_GATEWAY_URL", default_value = "")]
-        gateway_url: String,
     },
     /// The passes of the door: `keygen` makes the key of a door, `make` signs a pass
     /// with it for a test on this computer
@@ -123,11 +132,13 @@ enum Cmd {
         #[arg(long)]
         workspace: Option<PathBuf>,
     },
-    /// Install an application in a workspace on this computer: one that comes with Dolton
-    /// (its name), one of a repository on GitHub (its address), or one in a folder of this
-    /// computer. With no source: the applications that come with Dolton
+    /// Install an application in a workspace on this computer. The link of a repository
+    /// on GitHub: Dolton runs the application of the repository in a container, with its
+    /// own sign-in in front and its tools for the agents of the team (your coding agent
+    /// studies a repository that Dolton does not know yet). A name: one that comes with
+    /// Dolton. A folder: one in Dolton's own form. With no source: what comes with Dolton
     Install {
-        /// A name, an address of GitHub (https://github.com/owner/name), or a folder
+        /// The link of a repository (https://github.com/owner/name), a name, or a folder
         source: Option<String>,
         /// The name of the application in the workspace (the default: its own name)
         #[arg(long)]
@@ -135,9 +146,35 @@ enum Cmd {
         /// The folder of the workspace
         #[arg(long)]
         workspace: Option<PathBuf>,
-        /// Allow the page of an application from outside now, with no question
+        /// Say yes now, with no question: to the run of an application of a repository,
+        /// or to the page of an application from outside
         #[arg(long)]
         yes: bool,
+    },
+    /// The applications that Dolton installed from a repository, and if each one runs
+    Installed {
+        /// The folder of the workspace
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+    },
+    /// The runner of a team's server: it starts the containers of the installed
+    /// applications for the service at <url> (scripts/self-host.sh starts it)
+    #[command(hide = true)]
+    Runner {
+        /// The address of the team's service inside the server
+        url: String,
+    },
+    /// Take an installed application out of a workspace: its containers stop and go. Its
+    /// data stay, unless --data
+    Remove {
+        /// The name of the application (`dolton installed` lists them)
+        name: String,
+        /// The folder of the workspace
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        /// Remove its data too
+        #[arg(long)]
+        data: bool,
     },
     /// Write an application of a workspace as a folder that another person installs: its
     /// page, and no records
@@ -265,7 +302,8 @@ fn serve(
     };
     let trash = http.trash.clone();
     let public_http = http.clone();
-    let keeper = http.clone();
+    // the applications that ran before run again, and the runner of this computer starts
+    crate::installs::start_runner(&http);
     let bound = crate::http::serve(port, http)?;
     eprintln!("dolton-agent ready: {bound}/");
     if let (Some(addr), Some(gate)) = (&public, gate) {
@@ -277,14 +315,6 @@ fn serve(
     if let Err(e) = service::write_service_file(&workspace, &bound) {
         tracing::warn!("{} could not be written: {e:#}", service::SERVICE_FILE);
     }
-    // at the start and each hour: the messages between agents that are older than the
-    // workspace keeps them leave it
-    std::thread::spawn(move || loop {
-        if let Err(e) = crate::http::forget_old_messages(&keeper) {
-            tracing::warn!("old messages could not be removed: {e:#}");
-        }
-        std::thread::sleep(service::PURGE_EVERY);
-    });
     // at the start and each day: is a newer release of Dolton out (`update`)
     let home = workspace.clone();
     std::thread::spawn(move || loop {
@@ -363,30 +393,14 @@ where
             pass_key,
             port,
             local_port,
-            gateway_url,
         } => {
             if pass_key.trim().is_empty() {
                 anyhow::bail!("a team's machine needs the gateway's public key (--pass-key, DALTON_PASS_KEY): only the passes it signs open the team");
             }
             let workspace = crate::hosted::prepare(&data, &team, &owner, &team_name)?;
-            // the work secret only from the environment: never in an argument
-            let secret = std::env::var("DOLTON_WORK_SECRET").unwrap_or_default();
-            let gateway_url = gateway_url.trim().trim_end_matches('/').to_string();
-            let work = match (gateway_url.is_empty(), secret.trim().is_empty()) {
-                (false, false) => Some(crate::hosted::WorkDoor {
-                    url: gateway_url,
-                    secret: secret.trim().to_string(),
-                }),
-                (true, true) => None,
-                _ => anyhow::bail!("set both DOLTON_GATEWAY_URL and DOLTON_WORK_SECRET (the gateway wakes agents), or neither"),
-            };
-            if work.is_none() {
-                eprintln!("team {team}: no DOLTON_GATEWAY_URL and DOLTON_WORK_SECRET: the gateway wakes no agent of this team");
-            }
             crate::hosted::set(crate::hosted::Hosted {
                 team: team.clone(),
                 url: url.trim().trim_end_matches('/').to_string(),
-                work,
             });
             eprintln!("team {team}: {}", workspace.display());
             serve(Serve {
@@ -440,6 +454,13 @@ where
             folder,
             workspace,
         } => crate::create::export(&name, &folder, workspace),
+        Cmd::Installed { workspace } => crate::create::apps(workspace),
+        Cmd::Runner { url } => crate::containers::on_a_server(&url),
+        Cmd::Remove {
+            name,
+            workspace,
+            data,
+        } => crate::create::remove(&name, workspace, data),
         Cmd::Copies { folder } => crate::open::copies(&folder),
         Cmd::Restore { folder, day } => crate::open::restore(&folder, day.as_deref()),
     }

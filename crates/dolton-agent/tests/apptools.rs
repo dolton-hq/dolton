@@ -150,12 +150,4 @@ fn an_agent_builds_an_application_and_a_second_agent_uses_its_tools() {
         json!({"tab": "Cases", "tool": "records", "arguments": {"collection": "cases"}, "why": "a check"}),
     );
     assert!(!all.contains("Gulf Haul"), "{all}");
-
-    // the application is a folder of the drive too: its tools and its records are read there
-    let files = ok(
-        &desk,
-        "files",
-        json!({"command": "read", "path": "/drive/apps"}),
-    );
-    assert!(files.contains("\"Cases\""), "{files}");
 }

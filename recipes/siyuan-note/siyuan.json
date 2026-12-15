@@ -1,0 +1,19 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/siyuan-note/siyuan",
+  "title": "SiYuan",
+  "about": "A privacy-first, block-based personal knowledge management and note-taking application with Markdown editing and bidirectional links.",
+  "licence": "AGPL-3.0",
+  "image": "b3log/siyuan:latest",
+  "port": 6806,
+  "data": [
+    "/siyuan/workspace"
+  ],
+  "settings": {
+    "SIYUAN_ACCESS_AUTH_CODE_BYPASS": "true",
+    "SIYUAN_WORKSPACE_PATH": "/siyuan/workspace"
+  },
+  "health": "/api/system/version",
+  "people": "one",
+  "tools": "/mcp"
+}

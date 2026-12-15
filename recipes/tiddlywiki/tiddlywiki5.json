@@ -1,0 +1,26 @@
+{
+  "dolton_recipe": 1,
+  "source": "github.com/tiddlywiki/tiddlywiki5",
+  "title": "TiddlyWiki",
+  "about": "A non-linear personal web notebook: a wiki made of small notes called tiddlers, served by a Node.js web server.",
+  "licence": "BSD-3-Clause",
+  "build": {
+    "dockerfile": "Dockerfile.dolton",
+    "context": ".",
+    "text": "FROM node:22-alpine\nWORKDIR /app\nCOPY . /app\nENV WIKI_DIR=/data/wiki\nEXPOSE 8080\nCMD [\"sh\", \"-c\", \"if [ ! -f \\\"$WIKI_DIR/tiddlywiki.info\\\" ]; then node /app/tiddlywiki.js \\\"$WIKI_DIR\\\" --init server; fi; exec node /app/tiddlywiki.js \\\"$WIKI_DIR\\\" --listen host=0.0.0.0 port=8080 authenticated-user-header=x-forwarded-user\"]\n"
+  },
+  "port": 8080,
+  "data": [
+    "/data/wiki"
+  ],
+  "health": "/status",
+  "people": "header",
+  "person_header": "X-Forwarded-User",
+  "api": {
+    "about": "TiddlyWeb-style JSON API of the TiddlyWiki server, at the root of the site. GET /status: server status and the current user. GET /recipes/default/tiddlers.json: array of all non-system tiddlers without their text field (only the default filter is accepted). GET /recipes/default/tiddlers/{title}: one tiddler with all its fields, as JSON (title URI-encoded). PUT /recipes/default/tiddlers/{title}: create or replace a tiddler; body is TiddlyWeb JSON, e.g. {\"title\":\"My note\",\"text\":\"Hello\",\"tags\":\"[[Tag one]] two\",\"type\":\"text/vnd.tiddlywiki\",\"fields\":{\"custom\":\"value\"}}; answers 204. DELETE /bags/default/tiddlers/{title}: delete a tiddler. GET /{title}: rendered tiddler as HTML. Writes (PUT, DELETE) need the header X-Requested-With: TiddlyWiki. Tags are a space-separated list, with [[ ]] around tags that contain spaces.",
+    "try": "/recipes/default/tiddlers.json",
+    "headers": {
+      "X-Requested-With": "TiddlyWiki"
+    }
+  }
+}

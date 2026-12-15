@@ -6,20 +6,13 @@
 //! agent calls it by MCP or by this command.
 //!
 //!   dolton whoami                             who you are here, and what you reach
-//!   dolton files read /drive/notes/MEMORY.md  the drive of the team
-//!   dolton files find "Acme" path=/drive/team/objects   the things of the firm are files
 //!   dolton apps call Linear list_issues       an application, through Dolton
-//!   dolton listen --exec "<your command>"     take each event, and run your command for it
-//!   dolton send writer text="…"               a message to an agent (answers=<id> for an answer)
-//!   dolton talk writer                        your conversation with an agent
-//!   dolton log task=Task/weekly-brief         what was done, by whom and when
-//!   dolton tools / dolton help files          each tool, and one tool with its inputs
-//!   dolton call files '{"command":"list"}'    a call with its input as JSON
+//!   dolton log agent=codex                    what was done, by whom and when
+//!   dolton tools / dolton help app            each tool, and one tool with its inputs
+//!   dolton call app '{"tab":"Linear"}'        a call with its input as JSON
 //!
-//! The words of the command line are the parts of the platform. Each is a call of a tool
-//! of the workspace (`nouns`): no command decides the order of work, and nothing runs on
-//! Dolton's side for the agent. `listen --exec` starts a program on this computer, with
-//! the command that its user gave.
+//! Each word of the command line is a call of a tool of the workspace (`nouns`): no
+//! command decides the order of work, and nothing runs on Dolton's side for the agent.
 //!
 //! This command is no way to join a workspace (1 Dec 2026): an agent connects with the
 //! MCP client of its own program, and its person signs in in the browser
@@ -29,8 +22,7 @@
 //! Where the workspace is: `--url` / `DOLTON_URL` (the address of its MCP server, as
 //! `https://dolton.example.com/mcp`), with the agent's token in `DOLTON_AGENT`; or
 //! `--workspace` / `DOLTON_WORKSPACE` (the folder of a workspace on this computer) with
-//! `--agent` / `DOLTON_AGENT_NAME`. The address of the command before is kept. One session is kept between two commands, so that a
-//! message taken with `wait_for_work` stays with this agent until it answers.
+//! `--agent` / `DOLTON_AGENT_NAME`. The address of the command before is kept.
 
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -137,158 +129,6 @@ fn try_rpc(
     ))
 }
 
-/// The session of this agent, kept or new, with no end of the program when the line fails.
-fn try_call(p: &Place, tool: &str, input: Value) -> Result<Value, String> {
-    let body = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": input}});
-    if let Ok(kept) = std::fs::read_to_string(session_file(p)) {
-        let (v, _, status) = try_rpc(p, Some(kept.trim()), &body)?;
-        if status != 404 && status != 400 {
-            return Ok(v);
-        }
-    }
-    let (v, session, status) = try_rpc(
-        p,
-        None,
-        &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-        "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": p.program, "version": env!("CARGO_PKG_VERSION")}}}),
-    )?;
-    let Some(session) = session else {
-        return Err(format!(
-            "the workspace refused the session ({status}): {}",
-            v["error"]["message"]
-                .as_str()
-                .or(v["error"].as_str())
-                .unwrap_or("no reason given")
-        ));
-    };
-    let _ = try_rpc(
-        p,
-        Some(&session),
-        &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
-    )?;
-    let file = session_file(p);
-    if let Some(dir) = file.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(&file, &session);
-    Ok(try_rpc(p, Some(&session), &body)?.0)
-}
-
-/// `dolton listen`: take each event for this agent as it comes, until the user stops the
-/// command. An event is a message, the news of a change that the agent watches, or a
-/// thing that a write put into its hands. With `--exec`, the user's own command runs
-/// one time for each event, with the words of the event in `DOLTON_EVENT` and on its
-/// input: this is how an agent with a shell is started when work comes. The command is
-/// the user's, and it runs on this computer; Dolton starts nothing.
-fn listen(p: &Place, exec: Option<String>, once: bool, as_json: bool) -> ! {
-    use std::io::Write;
-    if once {
-        eprintln!(
-            "dolton: waiting at {} for one event, 50 seconds at most.",
-            p.url.split("/mcp").next().unwrap_or(&p.url)
-        );
-    } else {
-        eprintln!(
-            "dolton: listening at {}. Each event comes here{}. Stop with Ctrl-C.",
-            p.url.split("/mcp").next().unwrap_or(&p.url),
-            if exec.is_some() {
-                ", and your command runs for it"
-            } else {
-                ""
-            }
-        );
-    }
-    let mut failed = 0u32;
-    loop {
-        // one wait is shorter than the limit of most shells for one command
-        let v = match try_call(
-            p,
-            "wait_for_work",
-            json!({"timeout_s": if once { 50 } else { 60 }}),
-        ) {
-            Ok(v) => v,
-            Err(e) => {
-                // the line or the machine of the team was away: wait, longer each time, and go on
-                failed += 1;
-                if failed == 1 || failed.is_multiple_of(20) {
-                    eprintln!("dolton: the workspace did not answer ({e}). Trying again.");
-                }
-                std::thread::sleep(std::time::Duration::from_secs((5 * failed as u64).min(60)));
-                continue;
-            }
-        };
-        failed = 0;
-        let r = &v["result"];
-        let text = r["content"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|c| c["text"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-        if r.is_null() || r["isError"] == true {
-            eprintln!(
-                "dolton: {}",
-                if text.is_empty() {
-                    v["error"]["message"]
-                        .as_str()
-                        .unwrap_or("the workspace gave no answer")
-                } else {
-                    &text
-                }
-            );
-            std::thread::sleep(std::time::Duration::from_secs(10));
-            continue;
-        }
-        if text.starts_with("The inbox is empty") || text.trim().is_empty() {
-            if once {
-                // one wait, and it has an end: the caller runs the command again to wait on
-                if as_json {
-                    println!("{}", json!({"event": Value::Null}));
-                } else {
-                    println!("No event came in 50 seconds. Run the command again to wait on.");
-                }
-                std::process::exit(0);
-            }
-            continue;
-        }
-        match &exec {
-            None => {
-                if as_json {
-                    println!("{}", json!({"event": text}));
-                } else {
-                    println!("{text}\n");
-                }
-                let _ = std::io::stdout().flush();
-            }
-            Some(cmd) => {
-                let child = std::process::Command::new("sh")
-                    .arg("-c")
-                    .arg(cmd)
-                    .env("DOLTON_EVENT", &text)
-                    .stdin(std::process::Stdio::piped())
-                    .spawn();
-                match child {
-                    Ok(mut c) => {
-                        if let Some(mut i) = c.stdin.take() {
-                            let _ = i.write_all(text.as_bytes());
-                        }
-                        match c.wait() {
-                            Ok(st) if st.success() => eprintln!("dolton: your command ended for one event."),
-                            Ok(st) => eprintln!("dolton: your command ended with {st} for one event. The event is not given again."),
-                            Err(e) => eprintln!("dolton: your command could not be waited for: {e}"),
-                        }
-                    }
-                    Err(e) => eprintln!("dolton: your command did not start: {e}"),
-                }
-            }
-        }
-        if once {
-            std::process::exit(0);
-        }
-    }
-}
-
 /// The words of the command line for the parts of the platform, as a call of a tool in
 /// the plain form (`<tool> [command] name=value …`). Words that are none of these come
 /// back as they are: the name of a tool, with its inputs.
@@ -309,12 +149,8 @@ fn nouns(args: Vec<String>) -> Vec<String> {
     let join = |a: Vec<String>, b: Vec<String>| a.into_iter().chain(b).collect::<Vec<String>>();
     match (first.as_str(), second.as_str()) {
         ("whoami", _) | ("access", "" | "show") => v(&["agents", "access=true"]),
-        ("access", _) => fail("a person sets the access of an agent, on the pages Applications and Files of the workspace. `dolton access` shows what you reach."),
+        ("access", _) => fail("a person sets the access of an agent, on the page of each application of the workspace. `dolton access` shows what you reach."),
         ("log", _) => join(v(&["agents", "record=team"]), rest(1)),
-        // a message to an agent, or the conversation with one
-        ("send", to) if !to.is_empty() && !to.contains('=') => join(vec!["message".into(), format!("to={to}")], rest(2)),
-        ("send", _) => fail("dolton send <agent> text=… [answers=<id of a message>]   a message to an agent. Its answer comes to `dolton listen`. `dolton talk <agent>` gives your conversation with it."),
-        ("talk", with) if !with.is_empty() && !with.contains('=') => vec!["message".into(), format!("with={with}")],
         ("apps", "" | "ls") => v(&["app"]),
         ("apps", "tools") => join(v(&["app"]), thing(2, "tab")),
         ("apps", "call") => {
@@ -336,9 +172,6 @@ fn nouns(args: Vec<String>) -> Vec<String> {
         }
         ("apps", "connect") => join(v(&["setup"]), thing(2, "connect")),
         ("apps", "new") => join(v(&["setup"]), thing(2, "make")),
-        ("files", "ls") => join(v(&["files", "list"]), thing(2, "path")),
-        ("files", "find") => join(v(&["files", "find"]), thing(2, "query")),
-        ("files", c) if !c.is_empty() && !c.contains('=') => join(vec!["files".into(), c.to_string()], thing(2, "path")),
         _ => args,
     }
 }
@@ -463,7 +296,79 @@ fn tool_words(t: &Value, long: bool) -> String {
     out
 }
 
+/// `dolton install <GitHub link>` for a workspace on a server (`--url` or `DOLTON_URL`,
+/// with the token of the person's agent in `DOLTON_AGENT`). The server has Docker and
+/// this computer has the coding agent: this computer studies the repository when Dolton
+/// has no recipe for it, and the workspace keeps the install for the yes of an owner on
+/// its page. True when the command was this one.
+fn install_on_a_server() -> bool {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let url = args
+        .iter()
+        .position(|a| a == "--url")
+        .and_then(|i| args.get(i + 1).cloned())
+        .or_else(|| std::env::var("DOLTON_URL").ok())
+        .filter(|u| !u.trim().is_empty());
+    let link = args
+        .iter()
+        .find(|a| !a.starts_with("--") && dolton_agent::recipe::source_of(a).is_some());
+    let (Some(url), Some(link)) = (url, link) else {
+        return false;
+    };
+    let source = dolton_agent::recipe::source_of(link).unwrap_or_default();
+    let place = Place {
+        url,
+        token: std::env::var("DOLTON_AGENT")
+            .ok()
+            .filter(|t| !t.trim().is_empty()),
+        program: "dolton-cli".into(),
+    };
+    let setup = |more: Value| -> String {
+        let mut arguments = json!({"install": format!("https://{source}")});
+        if !more.is_null() {
+            arguments["recipe"] = more;
+        }
+        let v = ask(
+            &place,
+            "tools/call",
+            json!({"name": "setup", "arguments": arguments}),
+        );
+        if let Some(e) = v["error"]["message"].as_str().or(v["error"].as_str()) {
+            fail(e);
+        }
+        v["result"]["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| c["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let mut said = setup(Value::Null);
+    if said.starts_with(dolton_agent::installs::NO_RECIPE) || said.contains("has no recipe for") {
+        println!(
+            "The store has no recipe for {source}. Dolton reads the repository on this computer."
+        );
+        let clone = std::env::temp_dir().join(format!(
+            "dolton-study-{}",
+            dolton_agent::recipe::name_of(&source)
+        ));
+        let studied = dolton_agent::containers::fetch(&source, &clone)
+            .and_then(|()| dolton_agent::study::write_recipe(&source, &clone));
+        let _ = std::fs::remove_dir_all(&clone);
+        match studied {
+            Ok((recipe, _)) => said = setup(json!(recipe)),
+            Err(e) => fail(&format!("{e:#}")),
+        }
+    }
+    println!("{said}");
+    true
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("install") && install_on_a_server() {
+        return;
+    }
     // the commands that run a workspace: `dolton open <folder>`, `dolton run …`
     if std::env::args()
         .nth(1)
@@ -505,7 +410,6 @@ fn main() {
     let workspace = flag("--workspace", "DOLTON_WORKSPACE");
     let agent = flag("--agent", "DOLTON_AGENT_NAME");
     let program = flag("--program", "DOLTON_PROGRAM").unwrap_or_else(|| "dolton-cli".into());
-    let exec = flag("--exec", "");
     let mut on = |name: &str| {
         args.iter()
             .position(|a| a == name)
@@ -513,7 +417,6 @@ fn main() {
             .is_some()
     };
     let as_json = on("--json");
-    let once = on("--once");
     // the workspace of the command before is the workspace when nothing else names one
     let named_here = url.is_some() || workspace.is_some();
     let (url, workspace) = match (url, workspace) {
@@ -556,13 +459,6 @@ fn main() {
             }
         }
     };
-    if spoken == "listen" {
-        // the command that runs for an event calls `dolton` with no address: this is its workspace
-        if named_here && place.token.is_none() {
-            keep("url", &place.url);
-        }
-        listen(&place, exec, once, as_json);
-    }
     // the words for the parts of the platform, as the call of a tool
     let args = nouns(args);
     let first = args.first().cloned().unwrap_or_default();
@@ -709,20 +605,19 @@ const USAGE: &str = "dolton: the workspace of your firm at the command line.
   dolton update [<folder>]                 take the latest release of Dolton; with a folder, its workspace starts again with it
 
   dolton create <name>                     a new application in the workspace, from the starter; then tell your agent what you want
-  dolton install [<source>]                install an application: a name (dolton install shows them), a GitHub address, or a folder
+  dolton install <GitHub link>             any open-source application of a repository, for your team: Dolton runs it, with its sign-in in front and its tools for your agents
+                                           (for a workspace on a server: add --url <its address>/mcp, with the token of your agent in DOLTON_AGENT; an owner says yes on the page)
+  dolton install [<name>|<folder>]         an application that comes with Dolton (dolton install shows them), or one in a folder
+  dolton installed                         the applications that Dolton runs from a repository
+  dolton remove <name>                     take one of them out; its data stay (--data removes them)
   dolton export <name> <folder>            an application of the workspace as a folder that another person installs
   dolton run --help                        the other commands that run a workspace: run, team, check, copies, restore, pass
 
   dolton whoami                            who you are here, and what you reach
-  dolton files ls|read|write|find|history … the drive of the team; a kind of thing is a folder with a SKILL.md
   dolton apps ls|tools|call|connect|new …  the applications, through Dolton
-  dolton listen [--exec \"<command>\"]      take each event as it comes; with --exec your command runs for it
-  dolton listen --once                     one wait of 50 seconds at most, for one event
-  dolton send <agent> text=…               a message to an agent (answers=<id> for an answer)
-  dolton talk <agent>                      your conversation with an agent
   dolton access                            what you reach (a person sets it, on the pages)
   dolton log [task=… agent=… day=…]        what was done in the team, by whom and when
-  dolton agents [card=…]                   the agents of the team, and your own card
+  dolton agents                            the agents of the team
 
   dolton tools                             each tool of the workspace
   dolton help <tool>                       one tool with its inputs
