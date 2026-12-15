@@ -22,8 +22,23 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// The cookie of a person's session.
+/// The cookie of a person's session at a gateway that is reached over plain HTTP (one
+/// computer).
 pub const COOKIE: &str = "dolton_session";
+/// The same over HTTPS. A browser takes a cookie with the prefix `__Host-` only from the
+/// host itself, never for a parent host. An installed application has its pages at
+/// `<name>.<the host of the gateway>` and is the code of another project: without the
+/// prefix, such a page could put a session of its own choice into the person's browser.
+pub const HOST_COOKIE: &str = "__Host-dolton_session";
+
+/// The name of the session cookie for a request.
+pub(crate) fn session_cookie_name(https: bool) -> &'static str {
+    if https {
+        HOST_COOKIE
+    } else {
+        COOKIE
+    }
+}
 /// How long the gateway trusts what the frame said about a token: a
 /// revoked token stops working within this time.
 pub const CACHE_TTL: Duration = Duration::from_secs(3);
@@ -348,25 +363,26 @@ fn wants_html(h: &HeaderMap) -> bool {
     header_str(h, "accept").is_some_and(|a| a.contains("text/html"))
 }
 
-fn session_cookie(h: &HeaderMap) -> Option<String> {
+fn session_cookie(h: &HeaderMap, name: &str) -> Option<String> {
     h.get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|c| c.trim().split_once('='))
-        .find(|(k, _)| *k == COOKIE)
+        .find(|(k, _)| *k == name)
         .map(|(_, v)| v.trim().to_string())
 }
 
-/// The token of a request, and whether it came in the session cookie.
-pub(crate) fn credential(h: &HeaderMap) -> Option<(String, bool)> {
+/// The token of a request, and whether it came in the session cookie. `https`: the gateway
+/// is reached over HTTPS (`https`), so only the cookie with the `__Host-` prefix counts.
+pub(crate) fn credential(h: &HeaderMap, https: bool) -> Option<(String, bool)> {
     if let Some(auth) = header_str(h, "authorization") {
         let (scheme, rest) = auth.trim().split_once(' ').unwrap_or((auth, ""));
         if scheme.eq_ignore_ascii_case("bearer") && !rest.trim().is_empty() {
             return Some((rest.trim().to_string(), false));
         }
     }
-    session_cookie(h).map(|t| (t, true))
+    session_cookie(h, session_cookie_name(https)).map(|t| (t, true))
 }
 
 /// The host of a Host header, with no port.
@@ -428,7 +444,8 @@ async fn enter(
                 ""
             };
             let cookie = format!(
-                "{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{secure}",
+                "{}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{secure}",
+                session_cookie_name(!secure.is_empty()),
                 frame::SESSION_DAYS * 86_400
             );
             // a person who signed in from the page of an agent's request goes back to it;
@@ -1354,7 +1371,8 @@ pub(crate) async fn forward(State(gw): State<Arc<Gateway>>, req: Request) -> Res
     let browser = wants_html(req.headers());
 
     let headers_of_request = req.headers().clone();
-    let Some((token, by_cookie)) = credential(req.headers()) else {
+    let over_https = https(gw.public_url.as_deref(), req.headers());
+    let Some((token, by_cookie)) = credential(req.headers(), over_https) else {
         if dolton_core::pass::is_shared_file(method.as_str(), &path) {
             return shared_file(&gw, req, browser).await;
         }
@@ -1846,11 +1864,18 @@ mod tests {
             header::COOKIE,
             HeaderValue::from_static("a=1; dolton_session=dolton_x; b=2"),
         );
-        assert_eq!(credential(&h), Some(("dolton_x".into(), true)));
+        assert_eq!(credential(&h, false), Some(("dolton_x".into(), true)));
+        // over HTTPS a page of an application could set the plain name: it is no session
+        assert_eq!(credential(&h, true), None);
+        h.insert(
+            header::COOKIE,
+            HeaderValue::from_static("dolton_session=dolton_bad; __Host-dolton_session=dolton_z"),
+        );
+        assert_eq!(credential(&h, true), Some(("dolton_z".into(), true)));
         h.insert(
             header::AUTHORIZATION,
             HeaderValue::from_static("Bearer dolton_y"),
         );
-        assert_eq!(credential(&h), Some(("dolton_y".into(), false)));
+        assert_eq!(credential(&h, true), Some(("dolton_y".into(), false)));
     }
 }

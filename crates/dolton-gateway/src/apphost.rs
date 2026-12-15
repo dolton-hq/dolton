@@ -26,7 +26,10 @@
 //! through `/mcp`, where its level and the rules hold.
 
 use crate::frame::Lookup;
-use crate::serve::{credential, header_str, https, say, Gateway, COOKIE as SESSION, HOP, STRIP};
+use crate::serve::{
+    credential, header_str, https, say, Gateway, COOKIE as SESSION, HOP,
+    HOST_COOKIE as HOST_SESSION, STRIP,
+};
 use axum::body::Body;
 use axum::extract::{Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
@@ -275,7 +278,7 @@ async fn open(
             browser,
         );
     }
-    let session = match credential(&headers) {
+    let session = match credential(&headers, scheme(&gw, &headers) == "https") {
         Some((token, true)) => token,
         _ => return go("/signin"),
     };
@@ -423,7 +426,7 @@ pub async fn serve(gw: Arc<Gateway>, req: Request, app: String) -> Response {
         .map(str::trim)
         .filter(|c| {
             let name = c.split('=').next().unwrap_or("");
-            !c.is_empty() && name != COOKIE && name != SESSION
+            !c.is_empty() && ![COOKIE, SESSION, HOST_SESSION].contains(&name)
         })
         .map(str::to_string)
         .collect();

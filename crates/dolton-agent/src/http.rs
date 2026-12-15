@@ -2710,13 +2710,10 @@ pub fn serve_public(addr: &str, h: Http, gate: crate::pass::Gate) -> Result<Stri
                 };
                 let _ = tx.send(Ok(format!("http://{}", listener.local_addr().unwrap())));
                 let team = axum::middleware::from_fn_with_state(h.clone(), teammate);
-                // /health answers with no pass: the checks of the host (Fly) reach the machine directly
-                let health = Router::new().route("/health", get(|| async { "ok" }));
                 // the pages of the applications that live in the workspace: the token in
                 // their address lets them in, with no pass of the door
-                let app = health
-                    // the runner of the server asks for its work with its key, and no pass
-                    .merge(crate::installs::runner_routes(h.clone()))
+                // the runner of the server asks for its work with its key, and no pass
+                let app = crate::installs::runner_routes(h.clone())
                     .merge(crate::inapp::router(h.clone()))
                     // the door of an installed application stands behind the pass: the
                     // pass says which person asks
@@ -2724,6 +2721,7 @@ pub fn serve_public(addr: &str, h: Http, gate: crate::pass::Gate) -> Result<Stri
                         crate::door::public_layer(router(h.clone()).layer(team), h),
                         gate,
                     ))
+                    .layer(axum::middleware::from_fn(health))
                     .into_make_service_with_connect_info::<std::net::SocketAddr>();
                 if let Err(e) = axum::serve(listener, app).await {
                     tracing::warn!("the public port ended: {e}");
@@ -2732,6 +2730,16 @@ pub fn serve_public(addr: &str, h: Http, gate: crate::pass::Gate) -> Result<Stri
         })?;
     rx.recv()
         .context("the public port ended before it was bound")?
+}
+
+/// `GET /health` on the public port answers with no pass: the checks of the machine's host
+/// reach it directly. The gateway names the host of an installed application in
+/// `x-forwarded-host`: there `/health` is an address of the application.
+async fn health(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    if req.uri().path() == "/health" && !req.headers().contains_key("x-forwarded-host") {
+        return "ok".into_response();
+    }
+    next.run(req).await
 }
 
 #[cfg(test)]
